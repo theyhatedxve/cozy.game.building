@@ -1,6 +1,7 @@
 @import './walk.css';
 @import './coop.css';
 @import './welcome.css';
+@import './home.css';
 
 :root {
   font-family: system-ui, sans-serif;
@@ -71,7 +72,7 @@ input, select { width: 100%; font-size: 1rem; font-weight: 400; }
 input[type="color"] { width: 54px; padding: 4px; }
 
 #settings, .sheet, nav, #editorHeader, #topActions, #catalogPanel,
-#itemBar, #colorTray, #buildNotice, #walkTop, article, .modalCard, #fatal {
+#itemBar, #colorTray, #buildNotice, #walkTop, .modalCard, #fatal {
   background: #fffcf6;
   border-radius: 20px;
   box-shadow: var(--shadow);
@@ -90,29 +91,13 @@ input[type="color"] { width: 54px; padding: 4px; }
 
 #fields, .sheetBody { padding: 20px; display: grid; gap: 14px; overflow: auto; }
 
-#gallery {
-  flex: 1;
-  overflow: auto;
-  padding: var(--top) var(--right) var(--bottom) var(--left);
-}
-#gallery > * { max-width: 1160px; margin-inline: auto; }
 header, nav, footer, .surface, .inlineGroup, .rowBetween {
   display: flex;
   gap: 8px;
   align-items: center;
 }
 .rowBetween { justify-content: space-between; }
-#gallery h1, .surface label, footer button { flex: 1; }
-#connection, #notice { padding-top: 10px; }
-#cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
-  gap: 16px;
-  padding-top: 20px;
-}
-article { padding: 12px; display: grid; gap: 8px; }
-article img { width: 100%; border-radius: 12px; background-color: #f4efe6; }
-article button { align-self: end; }
+.surface label, footer button { flex: 1; }
 
 #editor, #walkHud { position: fixed; inset: 0; pointer-events: none; }
 #editor > *, #walkHud > * { pointer-events: auto; }
@@ -236,8 +221,6 @@ footer { padding: 12px; border-top: 1px solid #e9dfce; }
   .catalogGrid { display: flex; overflow-x: auto; gap: 6px; }
   .catalogGrid button { flex-shrink: 0; }
   footer { padding: 8px; }
-  #cards { padding-top: 10px; }
-  article img { max-height: 30dvh; object-fit: contain; }
 }
 
 @media (orientation: portrait) {

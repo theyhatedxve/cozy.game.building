@@ -51,23 +51,48 @@
         </section>
       </div>
 
-      <section id="gallery" hidden>
-        <header>
-          <h1>My rooms</h1>
-          <button type="button" id="muteGallery">Sound: On</button>
-          <button type="button" id="openCharacter">Character</button>
-          <button type="button" id="openJoin">Join</button>
-          <button type="button" id="logout">Sign out</button>
-          <button type="button" id="new" class="primary">＋ New room</button>
-        </header>
-        <p id="connection"></p>
-        <p id="notice" role="status"></p>
-        <div id="cards"></div>
+      <section id="gallery" aria-labelledby="homeTitle" hidden>
+        <div class="home-stage">
+          <div class="home-scene" aria-hidden="true"></div>
+          <div class="home-fireflies" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <h1 id="homeTitle">Cozy Room <em>Builder</em></h1>
+          <div class="home-launcher" role="group" aria-label="Main menu">
+            <button type="button" id="openRooms" class="home-tile" aria-haspopup="dialog" aria-controls="roomsDialog">
+              <span class="home-icon rooms-icon" aria-hidden="true"></span>My rooms
+            </button>
+            <button type="button" id="new" class="home-tile home-tile-primary">
+              <span class="home-icon new-icon" aria-hidden="true"></span>New room
+            </button>
+            <button type="button" id="openCharacter" class="home-tile">
+              <span class="home-icon character-icon" aria-hidden="true"></span>Character
+            </button>
+            <button type="button" id="openJoin" class="home-tile">
+              <span class="home-icon join-icon" aria-hidden="true"></span>Join a friend
+            </button>
+          </div>
+          <div class="home-utility">
+            <div class="home-status">
+              <p id="connection" role="status"></p>
+              <p id="homeMessage" role="status"></p>
+            </div>
+            <div class="home-tools" role="group" aria-label="Player controls">
+              <button type="button" id="muteGallery">Sound: On</button>
+              <button type="button" id="logout">Sign out</button>
+            </div>
+          </div>
+        </div>
+        <dialog id="roomsDialog" class="home-library" aria-labelledby="roomsTitle">
+          <div class="home-library-heading">
+            <h2 id="roomsTitle">My rooms</h2>
+            <form method="dialog"><button id="closeRooms" type="submit">Back</button></form>
+          </div>
+          <p id="notice" role="status"></p>
+          <div id="cards"></div>
+        </dialog>
         <template id="card">
-          <article>
+          <article class="home-room-card">
             <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%23efe4d4'/%3E%3C/svg%3E" alt="" />
-            <h2></h2>
-            <p></p>
+            <div class="home-room-info"><h3></h3><p></p></div>
             <button class="primary">Resume</button>
           </article>
         </template>

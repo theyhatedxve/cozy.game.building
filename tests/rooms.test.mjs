@@ -43,11 +43,14 @@ async function setupAndDecorate(page) {
     await page.click('#save');
     await page.waitForSelector('#edit');
     await page.click('#back');
+    await page.click('#openRooms');
     await page.getByRole('button', { name: 'Resume ' + size + ' room' }).waitFor();
+    await page.click('#closeRooms');
   }
   assert.equal(await page.locator('article').count(), 3);
 
   // Open medium room for Phase 3 & Phase 4 verification.
+  await page.click('#openRooms');
   await page.getByRole('button', { name: 'Resume medium room' }).click();
   await page.click('#openCatalog');
 
@@ -137,6 +140,7 @@ async function setupAndDecorate(page) {
 
 async function verifyOfflineAndRecovery(page) {
   // Verify finishes, cancel, rename, and account isolation on large room first.
+  await page.click('#openRooms');
   await page.getByRole('button', { name: 'Resume large room' }).click();
   await page.click('#edit');
   assert.equal(await page.inputValue('#lighting'), 'night');
@@ -150,6 +154,7 @@ async function verifyOfflineAndRecovery(page) {
   await page.fill('#name', 'My Studio');
   await page.click('#save');
   await page.click('#back');
+  await page.click('#openRooms');
   await page.getByRole('button', { name: 'Resume My Studio' }).waitFor();
 
   // Verify furnished medium room survived offline restart with all 5 items & attached Mug!
@@ -206,6 +211,7 @@ async function verifyOfflineAndRecovery(page) {
   });
 
   await page.click('#back');
+  await page.click('#openRooms');
   await page.getByText(/Some saves require another app version/).waitFor();
   await page.getByRole('button', { name: 'Resume Legacy V1 Room' }).click();
   await page.click('#openCatalog');
@@ -229,11 +235,14 @@ async function verifyOfflineAndRecovery(page) {
   await page.waitForSelector('#welcome');
   await page.context().setOffline(false);
   await login(page, 'second');
-  await page.getByText(/gallery is empty/).waitFor();
+  await page.click('#openRooms');
+  await page.getByText(/No rooms yet/).waitFor();
   assert.equal(await page.locator('article').count(), 0);
+  await page.click('#closeRooms');
   await page.click('#logout');
   await page.waitForSelector('#welcome');
   await login(page, 'first');
+  await page.click('#openRooms');
   await page.getByRole('button', { name: 'Resume medium room' }).click();
   assert.equal(await page.locator('#itemSelect option').count(), 7); // Placeholder + 6 items
 }

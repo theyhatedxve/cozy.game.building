@@ -4,12 +4,21 @@ import { sizes, type Room } from '../state/room';
 const cards = document.querySelector('#cards')!;
 const template = document.querySelector<HTMLTemplateElement>('#card')!;
 const notice = document.querySelector('#notice')!;
-const status = document.querySelector('#connection')!;
+const status = document.querySelector<HTMLElement>('#connection')!;
+const homeMessage = document.querySelector('#homeMessage')!;
+const roomsDialog = document.querySelector<HTMLDialogElement>('#roomsDialog')!;
+const openRooms = document.querySelector<HTMLButtonElement>('#openRooms')!;
+
+openRooms.onclick = () => {
+  if (!roomsDialog.open) roomsDialog.showModal();
+  roomsDialog.scrollTop = 0;
+};
 
 function connection() {
   status.textContent = navigator.onLine
-    ? 'Saved on this device · Online co-op ready'
-    : 'Offline · You can create and edit local rooms. Connect to host or join co-op.';
+    ? 'Online co-op ready'
+    : 'Offline · Local rooms available';
+  status.toggleAttribute('data-offline', !navigator.onLine);
 }
 window.addEventListener('online', connection);
 window.addEventListener('offline', connection);
@@ -22,13 +31,13 @@ export async function listRooms(
 ) {
   cards.replaceChildren();
   notice.textContent = 'Opening your rooms…';
+  homeMessage.textContent = flashMessage ?? '';
   try {
     const { rooms, skipped } = await gallery(owner);
     const messages: string[] = [];
-    if (flashMessage) messages.push(flashMessage);
     if (skipped) messages.push('Some saves require another app version. They are unchanged.');
-    if (!rooms.length && !skipped && !flashMessage) {
-      messages.push('Your gallery is empty. Choose New room to start your first space.');
+    if (!rooms.length && !skipped) {
+      messages.push('No rooms yet. Choose New room to start decorating.');
     }
     notice.textContent = messages.join(' ');
 
@@ -37,14 +46,17 @@ export async function listRooms(
       const image = card.querySelector('img')!;
       image.dataset.mood = room.lighting;
       if (typeof thumbnail === 'string' && thumbnail.startsWith('data:image/')) image.src = thumbnail;
-      card.querySelector('h2')!.textContent = room.name;
+      card.querySelector('h3')!.textContent = room.name;
       const recoveryTag = pendingSessionRecovery ? ' · Recovery pending' : '';
       card.querySelector('p')!.textContent = sizes[room.size].join(' × ') + ' m · ' +
         room.lighting + recoveryTag + ' · ' +
         new Date(room.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
       const button = card.querySelector('button')!;
       button.setAttribute('aria-label', 'Resume ' + room.name);
-      button.onclick = () => resume(room, pendingSessionRecovery);
+      button.onclick = () => {
+        roomsDialog.close();
+        resume(room, pendingSessionRecovery);
+      };
       cards.append(card);
     }
   } catch {
