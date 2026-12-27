@@ -1,0 +1,164 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #282f2b;
+  background: #f4efe6;
+  --left: calc(12px + env(safe-area-inset-left));
+  --right: calc(12px + env(safe-area-inset-right));
+  --bottom: calc(12px + env(safe-area-inset-bottom));
+  --top: calc(12px + env(safe-area-inset-top));
+  --shadow: 0 4px 16px #282f2b20;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p { margin: 0; }
+h1 { font-size: 1.5rem; line-height: 1.25; }
+h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
+p, small { color: #495b51; font-size: 0.875rem; line-height: 1.45; }
+p:empty { display: none; }
+
+main {
+  display: flex;
+  height: 100dvh;
+  background: radial-gradient(ellipse at top, #fffdf6, #efe4d4);
+}
+
+canvas {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  touch-action: none;
+  background: radial-gradient(ellipse 36% 17% at 50% 76%, #9e785c52, transparent);
+}
+
+[data-mood="sunset"] { background-color: #f4c3a2; }
+[data-mood="night"] { background-color: #29364a; }
+
+button, input, select {
+  font: inherit;
+  min-height: 48px;
+  min-width: 48px;
+  border-radius: 12px;
+  border: 1px solid #97a69a;
+  color: #282f2b;
+  padding: 8px 12px;
+  background: white;
+}
+
+button {
+  border: none;
+  background: #e9eee5;
+  color: #285844;
+  font-weight: 650;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.primary { background: #285844; color: white; }
+:focus-visible { outline: 3px solid #b46825; outline-offset: 2px; }
+button:active { transform: scale(0.97); }
+label { display: grid; gap: 4px; font-size: 0.875rem; font-weight: 600; }
+input, select { width: 100%; font-size: 1rem; font-weight: 400; }
+#floorTexture, #wallTexture, #lighting { text-transform: capitalize; }
+input[type="color"] { width: 54px; padding: 4px; }
+
+#welcome, #settings, nav, #editor header, article, #fatal {
+  background: #fffcf6;
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+
+#welcome, #settings {
+  width: min(38vw, 380px);
+  min-width: min(264px, 54vw);
+  margin: var(--top) var(--right) var(--bottom) 0;
+  align-self: center;
+  max-height: calc(100% - var(--top) - var(--bottom));
+  overflow: auto;
+}
+
+#welcome, #fields {
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+#auth { display: grid; gap: 12px; }
+#authNote { overflow-wrap: anywhere; }
+#gallery {
+  flex: 1;
+  overflow: auto;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+
+#gallery > * { max-width: 1160px; margin-inline: auto; }
+header, nav, footer, .surface {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#gallery h1, .surface label, footer button { flex: 1; }
+#connection, #notice { padding-top: 10px; }
+#cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 16px;
+  padding-top: 20px;
+}
+
+article { padding: 12px; display: grid; gap: 8px; }
+article img { width: 100%; border-radius: 12px; background-color: #f4efe6; }
+article button { align-self: end; }
+
+#editor header, nav {
+  position: fixed;
+  padding: 8px;
+  right: var(--right);
+}
+
+#editor header {
+  top: var(--top);
+  left: var(--left);
+  right: auto;
+  max-width: 40vw;
+  padding-right: 12px;
+}
+
+#edit {
+  position: fixed;
+  top: var(--top);
+  right: var(--right);
+  box-shadow: var(--shadow);
+}
+#editor header div { flex: 1; min-width: 0; }
+#title { font-size: 1.125rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+nav { bottom: var(--bottom); }
+#in, #out { font-size: 1.25rem; }
+#settings { display: flex; flex-direction: column; }
+#fields { overflow: auto; }
+.surface { align-items: end; }
+footer { padding: 12px; border-top: 1px solid #e9dfce; }
+#saveError, #fatal { color: #94382c; }
+#fatal { position: fixed; inset: 20%; padding: 24px; }
+
+@media (max-height: 480px), (max-width: 720px) {
+  #welcome, #fields { padding: 14px 16px; gap: 10px; }
+  #auth { gap: 8px; grid-template-columns: 1fr 1fr; }
+  #auth label { grid-column: span 2; }
+  #auth button { padding: 4px; font-size: 0.875rem; }
+  h1 { font-size: 1.2rem; }
+  #editor header, nav { padding: 4px; border-radius: 14px; }
+  footer { padding: 8px; }
+  #cards { padding-top: 10px; }
+  article img { max-height: 30dvh; object-fit: contain; }
+  #editor header { padding-right: 10px; }
+}
+
+@media (orientation: portrait) {
+  main { flex-direction: column; }
+  canvas { min-height: 0; width: 100%; }
+  #welcome, #settings { width: 94%; max-height: 64%; margin: 0 auto var(--bottom); }
+  header { flex-wrap: wrap; }
+  #editor header { max-width: 46vw; }
+}
