@@ -15,6 +15,7 @@ export function createSessionPanel(
   const reconnectText = document.querySelector<HTMLElement>('#reconnectText')!;
   const reconnectLeave = document.querySelector<HTMLButtonElement>('#reconnectLeave')!;
   const overlayLabels = document.querySelector<HTMLElement>('#overlayLabels')!;
+  const badgeElements = new Map<string, HTMLSpanElement>();
 
   let activeOwner = '';
   let getRoom: (() => Room | null) | null = null;
@@ -129,22 +130,34 @@ export function createSessionPanel(
       reconnectText.textContent = `Host unreachable · Edits paused (${session.graceRemaining()}s remaining)`;
     }
     view.syncPartner(session.getPartner(), session.getPartnerPose());
-    renderBadges();
     renderModal();
   }
 
   function renderBadges() {
-    overlayLabels.replaceChildren();
-    if (!session.isActive() || overlayLabels.hidden) return;
-    const badges = view.computeBadges(activeOwner, session.getPartner(), session.getClaims());
-    for (const b of badges) {
-      const el = document.createElement('span');
-      el.className = 'sceneBadge';
-      el.style.background = b.color;
-      el.style.left = `${b.x}px`;
-      el.style.top = `${b.y}px`;
-      el.textContent = b.text;
-      overlayLabels.append(el);
+    if (overlayLabels.hidden) return;
+    const badges = session.isActive()
+      ? view.computeBadges(activeOwner, session.getPartner(), session.getClaims())
+      : [];
+    const visible = new Set<string>();
+    for (const badge of badges) {
+      visible.add(badge.key);
+      let element = badgeElements.get(badge.key);
+      if (!element) {
+        element = document.createElement('span');
+        element.className = 'sceneBadge';
+        badgeElements.set(badge.key, element);
+        overlayLabels.append(element);
+      }
+      if (element.textContent !== badge.text) element.textContent = badge.text;
+      element.style.background = badge.color;
+      element.style.left = `${badge.x}px`;
+      element.style.top = `${badge.y}px`;
+    }
+    for (const [key, element] of badgeElements) {
+      if (!visible.has(key)) {
+        element.remove();
+        badgeElements.delete(key);
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import type { showRoom } from '../scene/view';
+import { exportScreenshot } from './screenshotExport';
 import { playSfx } from './sound';
 
 export function createPhotoMode(view: ReturnType<typeof showRoom>) {
@@ -49,22 +50,25 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
     hud.hidden = false;
   };
 
-  saveBtn.onclick = () => {
-    if (!capturedDataUrl) return;
-    const link = document.createElement('a');
-    link.href = capturedDataUrl;
-    link.download = `${roomSlug}-${Date.now()}.png`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    playSfx('pop');
-    shotStatus.textContent = 'Saved screenshot to device downloads.';
+  saveBtn.onclick = async () => {
+    if (!capturedDataUrl || saveBtn.disabled) return;
+    saveBtn.disabled = discardBtn.disabled = true;
+    shotStatus.textContent = 'Preparing screenshot export…';
+    try {
+      shotStatus.textContent = await exportScreenshot(capturedDataUrl, `${roomSlug}-${Date.now()}.png`);
+      if (shotStatus.textContent !== 'Save canceled.') playSfx('pop');
+    } catch (error) {
+      shotStatus.textContent = error instanceof Error ? error.message : 'Could not save the screenshot.';
+    } finally {
+      saveBtn.disabled = discardBtn.disabled = false;
+    }
   };
 
   return {
     isActive: () => active,
     handleBack(): boolean {
       if (!active) return false;
+      if (saveBtn.disabled) return true;
       if (!review.hidden) {
         discardBtn.click();
         return true;

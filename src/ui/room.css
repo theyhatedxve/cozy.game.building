@@ -1,5 +1,6 @@
 @import './walk.css';
 @import './coop.css';
+@import './welcome.css';
 
 :root {
   font-family: system-ui, sans-serif;
@@ -69,14 +70,14 @@ input, select { width: 100%; font-size: 1rem; font-weight: 400; }
 #floorTexture, #wallTexture, #lighting { text-transform: capitalize; }
 input[type="color"] { width: 54px; padding: 4px; }
 
-#welcome, #settings, .sheet, nav, #editorHeader, #topActions, #catalogPanel,
+#settings, .sheet, nav, #editorHeader, #topActions, #catalogPanel,
 #itemBar, #colorTray, #buildNotice, #walkTop, article, .modalCard, #fatal {
   background: #fffcf6;
   border-radius: 20px;
   box-shadow: var(--shadow);
 }
 
-#welcome, #settings, .sheet {
+#settings, .sheet {
   width: min(38vw, 380px);
   min-width: min(264px, 54vw);
   margin: var(--top) var(--right) var(--bottom) 0;
@@ -87,10 +88,7 @@ input[type="color"] { width: 54px; padding: 4px; }
   overflow: hidden;
 }
 
-#welcome { overflow: auto; }
-#welcome, #fields, .sheetBody { padding: 20px; display: grid; gap: 14px; overflow: auto; }
-#auth { display: grid; gap: 12px; }
-#authNote { overflow-wrap: anywhere; }
+#fields, .sheetBody { padding: 20px; display: grid; gap: 14px; overflow: auto; }
 
 #gallery {
   flex: 1;
@@ -226,10 +224,7 @@ footer { padding: 12px; border-top: 1px solid #e9dfce; }
 }
 
 @media (max-height: 480px), (max-width: 720px) {
-  #welcome, #fields, .sheetBody { padding: 12px 14px; gap: 10px; }
-  #auth { gap: 8px; grid-template-columns: 1fr 1fr; }
-  #auth label { grid-column: span 2; }
-  #auth button { padding: 4px; font-size: 0.875rem; }
+  #fields, .sheetBody { padding: 12px 14px; gap: 10px; }
   h1 { font-size: 1.15rem; }
   #editorHeader, #topActions, nav, #itemBar { padding: 4px; border-radius: 14px; }
   #catalogPanel {
@@ -248,7 +243,7 @@ footer { padding: 12px; border-top: 1px solid #e9dfce; }
 @media (orientation: portrait) {
   main { flex-direction: column; }
   canvas { min-height: 0; width: 100%; }
-  #welcome, #settings, .sheet { width: 94%; max-height: 64%; margin: 0 auto var(--bottom); }
+  #settings, .sheet { width: 94%; max-height: 64%; margin: 0 auto var(--bottom); }
   header { flex-wrap: wrap; }
   #editorHeader { max-width: 46vw; }
   #itemBar { right: var(--right); bottom: calc(var(--bottom) + 60px); }

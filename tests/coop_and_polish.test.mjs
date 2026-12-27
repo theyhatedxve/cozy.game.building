@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -77,8 +77,14 @@ test('Phases 5-6: two-player co-op contention, shared seating, photo sync, kick,
     await host.waitForSelector('#captureReview');
     const shotSrc = await host.getAttribute('#capturedImage', 'src');
     assert.ok(shotSrc?.startsWith('data:image/png;base64,'));
+    const downloading = host.waitForEvent('download');
     await host.click('#saveShot');
-    await host.getByText(/Saved screenshot/).waitFor();
+    const download = await downloading;
+    assert.match(download.suggestedFilename(), /^shared-lounge-\d+\.png$/);
+    assert.equal(await download.failure(), null);
+    const savedPng = await readFile(await download.path());
+    assert.deepEqual(savedPng, Buffer.from(shotSrc.split(',')[1], 'base64'));
+    await host.getByText('Screenshot download started.').waitFor();
     await host.click('#discardShot');
     await host.click('#exitPhotoMode');
     await host.waitForSelector('#openCoop');

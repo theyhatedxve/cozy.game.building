@@ -65,10 +65,11 @@ export function walkController(
   }
 
   function syncHud() {
-    viewBtn.textContent = cameraMode === 'third' ? 'View: Third person' : 'View: First person';
+    const viewLabel = cameraMode === 'third' ? 'View: Third person' : 'View: First person';
+    if (viewBtn.textContent !== viewLabel) viewBtn.textContent = viewLabel;
     currentPrompt = room ? nearestWalkPrompt(room, pose, isPartnerOccupying) : null;
-    actionBtn.hidden = !currentPrompt;
-    if (currentPrompt) actionBtn.textContent = currentPrompt.label;
+    if (actionBtn.hidden !== !currentPrompt) actionBtn.hidden = !currentPrompt;
+    if (currentPrompt && actionBtn.textContent !== currentPrompt.label) actionBtn.textContent = currentPrompt.label;
   }
 
   function stepRelative(vx: number, vy: number, dist: number): number {

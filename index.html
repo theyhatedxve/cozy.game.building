@@ -12,16 +12,44 @@
       <canvas aria-label="Room preview. Drag empty space to orbit, pinch to zoom, or drag a selected item's handle to move."></canvas>
       <div id="overlayLabels" aria-hidden="true"></div>
 
-      <section id="welcome" hidden>
-        <h1>Cozy Room Builder</h1>
-        <form id="auth">
-          <label>Email<input type="email" id="email" required autocomplete="email" /></label>
-          <label>Password<input type="password" id="password" required autocomplete="current-password" /></label>
-          <button class="primary" id="submitAuth">Sign in</button>
-          <button type="button" id="switchAuth">Create account</button>
-        </form>
-        <p id="authNote" role="status">Connect for your first sign-in. Your rooms work offline after that.</p>
-      </section>
+      <div id="welcomeBrand" aria-hidden="true">
+        <span class="auth-mark"></span>
+        <p>Cozy Room<span>Builder</span></p>
+      </div>
+
+      <div id="welcome" hidden>
+        <section id="signInScreen" class="auth-screen" aria-labelledby="signInTitle">
+          <header class="auth-heading">
+            <h1 id="signInTitle" tabindex="-1">Welcome back</h1>
+            <p>Sign in to get back to your rooms.</p>
+          </header>
+          <form id="auth" class="auth-form">
+            <label>Email<input type="email" id="email" name="email" required autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" /></label>
+            <label>Password<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Your password" /></label>
+            <button class="primary auth-submit" id="submitAuth">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="authNote" class="auth-note" role="status"></p>
+          <footer class="auth-footer">
+            <span>New here?</span><a id="switchAuth" href="#sign-up">Create an account</a>
+          </footer>
+        </section>
+
+        <section id="signUpScreen" class="auth-screen" aria-labelledby="signUpTitle" hidden>
+          <header class="auth-heading">
+            <h1 id="signUpTitle" tabindex="-1">Make yourself at home</h1>
+            <p>Save rooms and play with a friend.</p>
+          </header>
+          <form id="signUpForm" class="auth-form">
+            <label>Email<input type="email" id="signUpEmail" name="email" required autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" /></label>
+            <label>Password<input type="password" name="password" required autocomplete="new-password" placeholder="Create a password" /></label>
+            <button class="primary auth-submit" id="submitSignUp">Create account <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="signUpNote" class="auth-note" role="status"></p>
+          <footer class="auth-footer">
+            <span>Already have an account?</span><a href="#sign-in">Sign in</a>
+          </footer>
+        </section>
+      </div>
 
       <section id="gallery" hidden>
         <header>
