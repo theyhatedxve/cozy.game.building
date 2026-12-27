@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Cozy Room Builder</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/ui/room.css" />
+  </head>
+  <body>
+    <main>
+      <canvas aria-label="Room preview. Drag to orbit, pinch to zoom, or pan with two fingers."></canvas>
+      <section id="welcome" hidden>
+        <h1>Cozy Room Builder</h1>
+        <form id="auth">
+          <label>Email<input type="email" id="email" required autocomplete="email" /></label>
+          <label>Password<input type="password" id="password" required autocomplete="current-password" /></label>
+          <button class="primary" id="submitAuth">Sign in</button>
+          <button type="button" id="switchAuth">Create account</button>
+        </form>
+        <p id="authNote" role="status">Connect for your first sign-in. Your rooms work offline after that.</p>
+      </section>
+
+      <section id="gallery" hidden>
+        <header>
+          <h1>My rooms</h1>
+          <button id="logout">Sign out</button>
+          <button id="new" class="primary">＋ New room</button>
+        </header>
+        <p id="connection"></p>
+        <p id="notice" role="status"></p>
+        <div id="cards"></div>
+        <template id="card">
+          <article>
+            <img alt="" />
+            <h2></h2>
+            <p></p>
+            <button class="primary">Resume</button>
+          </article>
+        </template>
+      </section>
+
+      <section id="editor" hidden>
+        <header>
+          <button id="back">‹ My rooms</button>
+          <div><h1 id="title"></h1><small>Saved on device</small></div>
+        
+        </header>
+        <button id="edit" class="primary">Finishes &amp; light</button>
+        <nav aria-label="Room view">
+          <button id="out" aria-label="Zoom out">−</button>
+          <button id="reset">Reset view</button>
+          <button id="in" aria-label="Zoom in">+</button>
+        </nav>
+      </section>
+
+      <form id="settings" hidden>
+        <div id="fields">
+          <h1 id="panelTitle">New room</h1>
+          <label>Room name<input id="name" required maxlength="48" placeholder="Reading nook" /></label>
+          <label id="sizeLabel">Size<select id="size"></select></label>
+          <div class="surface">
+            <label>Floor<select id="floorTexture"></select></label>
+            <input type="color" id="floorColor" aria-label="Floor color" />
+          </div>
+          <div class="surface">
+            <label>Walls<select id="wallTexture"></select></label>
+            <input type="color" id="wallColor" aria-label="Wall color" />
+          </div>
+          <label>Lighting<select id="lighting"></select></label>
+          <p id="saveError" role="alert"></p>
+        </div>
+        <footer>
+          <button type="button" id="cancel">Cancel</button>
+          <button id="save" class="primary">Create</button>
+        </footer>
+      </form>
+      <p id="fatal" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
