@@ -1,10 +1,11 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
-import { sizes, type Room } from '../state/room';
+import { ROOM_HEIGHT } from '../state/placement';
+import { sizes, type Room, type WallIndex } from '../state/room';
 import { pattern } from './finishes';
 
 export function createRoom(room: Room) {
   const [width, depth] = sizes[room.size];
-  const height = 2.8;
+  const height = ROOM_HEIGHT;
   const model = new Group();
   const cube = new BoxGeometry();
   const oak = new MeshStandardMaterial({ color: 0xb47a50 });
@@ -28,9 +29,12 @@ export function createRoom(room: Room) {
   }
 
   block(model, oak, width + 0.32, 0.26, depth + 0.32).position.y = -0.135;
-  surface(model, width, depth, room.floorColor, room.floorTexture).rotation.x = -Math.PI / 2;
+  const floorMesh = surface(model, width, depth, room.floorColor, room.floorTexture);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.userData.supportKind = 'floor';
 
-  // Wall coordinates face inward. Hide the two walls nearest the camera.
+  const wallMeshes: Mesh[] = [];
+  // Wall coordinates face inward. Hide the two walls nearest the camera in Build mode.
   const walls = Array.from({ length: 4 }, (_, i) => {
     const wall = new Group();
     model.add(wall);
@@ -38,7 +42,11 @@ export function createRoom(room: Room) {
     const length = i % 2 ? depth : width;
     wall.translateZ(-(i % 2 ? width : depth) / 2);
     block(wall, trim, length + 0.16, height, 0.16).position.set(0, height / 2, -0.081);
-    surface(wall, length, height, room.wallColor, room.wallTexture).position.y = height / 2;
+    const face = surface(wall, length, height, room.wallColor, room.wallTexture);
+    face.position.y = height / 2;
+    face.userData.supportKind = 'wall';
+    face.userData.wallIndex = i as WallIndex;
+    wallMeshes.push(face);
     block(wall, trim, length, 0.14, 0.06).position.set(0, 0.07, 0.03);
     block(wall, oak, length + 0.18, 0.07, 0.19).position.set(0, height, -0.08);
     return wall;
@@ -54,5 +62,10 @@ export function createRoom(room: Room) {
     walls[3].visible = !left;
     return changed;
   }
-  return { model, cutaway };
+
+  function showAllWalls() {
+    for (const wall of walls) wall.visible = true;
+  }
+
+  return { model, floorMesh, wallMeshes, walls, cutaway, showAllWalls };
 }

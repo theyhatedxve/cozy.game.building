@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-27T12:54:31.213Z",
+        "reason": "project design spec: docs/design_guidelines.md mandates Oat #F4EFE6 and Ivory #FFFCF6 surface tokens"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "src/ui/room.css"
+        ],
+        "createdAt": "2026-12-27T12:54:31.233Z",
+        "reason": "project design spec: docs/design_guidelines.md mandates Oat #F4EFE6 and Ivory #FFFCF6 surface tokens"
+      }
+    ]
+  }
+}

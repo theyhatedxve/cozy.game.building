@@ -8,33 +8,43 @@ const status = document.querySelector('#connection')!;
 
 function connection() {
   status.textContent = navigator.onLine
-    ? 'Saved on this device'
-    : 'Offline · You can still create and edit rooms on this device.';
+    ? 'Saved on this device · Online co-op ready'
+    : 'Offline · You can create and edit local rooms. Connect to host or join co-op.';
 }
 window.addEventListener('online', connection);
 window.addEventListener('offline', connection);
 connection();
 
-export async function listRooms(owner: string, resume: (room: Room) => void) {
+export async function listRooms(
+  owner: string,
+  resume: (room: Room, pendingRecovery: boolean) => void,
+  flashMessage?: string,
+) {
   cards.replaceChildren();
   notice.textContent = 'Opening your rooms…';
   try {
     const { rooms, skipped } = await gallery(owner);
-    notice.textContent = skipped ? 'Some saves require another app version. They are unchanged.' : '';
-    if (!rooms.length && !skipped) {
-      notice.textContent = 'Your gallery is empty. Choose New room to start your first space.';
+    const messages: string[] = [];
+    if (flashMessage) messages.push(flashMessage);
+    if (skipped) messages.push('Some saves require another app version. They are unchanged.');
+    if (!rooms.length && !skipped && !flashMessage) {
+      messages.push('Your gallery is empty. Choose New room to start your first space.');
     }
-    for (const { room, thumbnail } of rooms) {
+    notice.textContent = messages.join(' ');
+
+    for (const { room, thumbnail, pendingSessionRecovery } of rooms) {
       const card = template.content.cloneNode(true) as DocumentFragment;
       const image = card.querySelector('img')!;
       image.dataset.mood = room.lighting;
       if (typeof thumbnail === 'string' && thumbnail.startsWith('data:image/')) image.src = thumbnail;
       card.querySelector('h2')!.textContent = room.name;
+      const recoveryTag = pendingSessionRecovery ? ' · Recovery pending' : '';
       card.querySelector('p')!.textContent = sizes[room.size].join(' × ') + ' m · ' +
-        room.lighting + ' · ' + new Date(room.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+        room.lighting + recoveryTag + ' · ' +
+        new Date(room.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
       const button = card.querySelector('button')!;
       button.setAttribute('aria-label', 'Resume ' + room.name);
-      button.onclick = () => resume(room);
+      button.onclick = () => resume(room, pendingSessionRecovery);
       cards.append(card);
     }
   } catch {

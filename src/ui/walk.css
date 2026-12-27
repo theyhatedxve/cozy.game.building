@@ -1,0 +1,60 @@
+#walkTop {
+  position: fixed;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+#walkMovePad {
+  position: fixed;
+  bottom: var(--bottom);
+  left: var(--left);
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+#stickZone {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: var(--panel);
+  opacity: 0.92;
+  border: 2px solid #97a69a;
+  box-shadow: var(--shadow);
+  position: relative;
+  touch-action: none;
+}
+
+#stickKnob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #285844;
+  position: absolute;
+  left: 31px;
+  top: 31px;
+  pointer-events: none;
+}
+
+#dpad { display: grid; justify-items: center; gap: 6px; }
+
+#walkRightPad {
+  position: fixed;
+  bottom: var(--bottom);
+  right: var(--right);
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+@media (max-height: 480px), (max-width: 720px) {
+  #walkTop { padding: 4px; border-radius: 14px; }
+  #stickZone { width: 92px; height: 92px; }
+  #stickKnob { width: 40px; height: 40px; left: 24px; top: 24px; }
+}

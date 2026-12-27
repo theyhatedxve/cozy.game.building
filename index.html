@@ -9,7 +9,9 @@
   </head>
   <body>
     <main>
-      <canvas aria-label="Room preview. Drag to orbit, pinch to zoom, or pan with two fingers."></canvas>
+      <canvas aria-label="Room preview. Drag empty space to orbit, pinch to zoom, or drag a selected item's handle to move."></canvas>
+      <div id="overlayLabels" aria-hidden="true"></div>
+
       <section id="welcome" hidden>
         <h1>Cozy Room Builder</h1>
         <form id="auth">
@@ -24,15 +26,18 @@
       <section id="gallery" hidden>
         <header>
           <h1>My rooms</h1>
-          <button id="logout">Sign out</button>
-          <button id="new" class="primary">＋ New room</button>
+          <button type="button" id="muteGallery">Sound: On</button>
+          <button type="button" id="openCharacter">Character</button>
+          <button type="button" id="openJoin">Join</button>
+          <button type="button" id="logout">Sign out</button>
+          <button type="button" id="new" class="primary">＋ New room</button>
         </header>
         <p id="connection"></p>
         <p id="notice" role="status"></p>
         <div id="cards"></div>
         <template id="card">
           <article>
-            <img alt="" />
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%23efe4d4'/%3E%3C/svg%3E" alt="" />
             <h2></h2>
             <p></p>
             <button class="primary">Resume</button>
@@ -40,18 +45,169 @@
         </template>
       </section>
 
+      <section id="characterPanel" class="sheet" aria-label="Character editor" hidden>
+        <div class="sheetBody">
+          <div class="rowBetween">
+            <h1>Character</h1>
+            <div class="inlineGroup">
+              <button type="button" id="spinCharLeft" aria-label="Rotate character left">↶</button>
+              <button type="button" id="spinCharRight" aria-label="Rotate character right">↷</button>
+            </div>
+          </div>
+          <div id="charCategories" class="tabs" role="tablist" aria-label="Appearance categories"></div>
+          <div id="charOptions" class="swatchList" role="group" aria-label="Category options"></div>
+          <p id="charError" role="alert"></p>
+        </div>
+        <footer>
+          <button type="button" id="cancelCharacter">Cancel</button>
+          <button type="button" id="saveCharacter" class="primary">Save</button>
+        </footer>
+      </section>
+
       <section id="editor" hidden>
-        <header>
-          <button id="back">‹ My rooms</button>
-          <div><h1 id="title"></h1><small>Saved on device</small></div>
-        
+        <header id="editorHeader">
+          <button type="button" id="back">‹ My rooms</button>
+          <div>
+            <h1 id="title"></h1>
+            <small id="saveStatus" role="status">Saved on device</small>
+          </div>
         </header>
-        <button id="edit" class="primary">Finishes &amp; light</button>
+
+        <div id="topActions" role="toolbar" aria-label="Build tools">
+          <button type="button" id="openCatalog" class="primary" aria-expanded="false">＋ Catalog</button>
+          <button type="button" id="undoBtn" aria-label="Undo" disabled>↶ Undo</button>
+          <button type="button" id="redoBtn" aria-label="Redo" disabled>↷ Redo</button>
+          <button type="button" id="gridToggle" aria-pressed="true">Grid: On</button>
+          <button type="button" id="enterWalk">Walk</button>
+          <button type="button" id="openCoop">Co-op</button>
+          <button type="button" id="openPhotoBuild">Photo</button>
+          <button type="button" id="muteBuild">Sound: On</button>
+          <button type="button" id="edit">Finishes &amp; light</button>
+        </div>
+
+        <aside id="catalogPanel" aria-label="Furniture catalog" hidden>
+          <div class="rowBetween">
+            <h2>Catalog</h2>
+            <select id="itemSelect" aria-label="Select an item in the room"></select>
+          </div>
+          <div id="catTabs" class="tabs" role="tablist" aria-label="Furniture categories"></div>
+          <div id="catItems" class="catalogGrid"></div>
+        </aside>
+
+        <p id="buildNotice" role="status" hidden></p>
+
+        <div id="colorTray" aria-label="Item colors" hidden>
+          <div id="paletteSwatches" class="inlineGroup"></div>
+          <input type="color" id="customItemColor" aria-label="Custom item color" />
+        </div>
+
+        <div id="itemBar" role="toolbar" aria-label="Selected item actions" hidden></div>
+
         <nav aria-label="Room view">
-          <button id="out" aria-label="Zoom out">−</button>
-          <button id="reset">Reset view</button>
-          <button id="in" aria-label="Zoom in">+</button>
+          <button type="button" id="out" aria-label="Zoom out">−</button>
+          <button type="button" id="reset">Reset view</button>
+          <button type="button" id="in" aria-label="Zoom in">+</button>
         </nav>
+      </section>
+
+      <section id="walkHud" aria-label="Walk controls" hidden>
+        <div id="walkTop">
+          <button type="button" id="exitWalk">‹ Back to Build</button>
+          <p id="walkNotice" role="status"></p>
+          <div class="inlineGroup">
+            <button type="button" id="openPhotoWalk">Photo</button>
+            <button type="button" id="toggleView">View: Third person</button>
+          </div>
+        </div>
+
+        <div id="walkMovePad">
+          <div id="stickZone" aria-label="Movement thumbstick">
+            <div id="stickKnob"></div>
+          </div>
+          <div id="dpad" role="group" aria-label="Directional movement">
+            <button type="button" id="stepFwd" aria-label="Move forward">↑</button>
+            <div class="inlineGroup">
+              <button type="button" id="stepLeft" aria-label="Strafe left">←</button>
+              <button type="button" id="stepBack" aria-label="Move back">↓</button>
+              <button type="button" id="stepRight" aria-label="Strafe right">→</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="walkRightPad">
+          <button type="button" id="walkAction" class="primary" hidden></button>
+          <div class="inlineGroup" role="group" aria-label="Turn camera">
+            <button type="button" id="lookLeft" aria-label="Turn left">↶</button>
+            <button type="button" id="lookRight" aria-label="Turn right">↷</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="photoHud" aria-label="Photo mode" hidden>
+        <button type="button" id="exitPhotoMode">‹ Back to room</button>
+        <button type="button" id="captureShot" class="primary">Capture photo</button>
+      </section>
+
+      <section id="captureReview" class="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="captureTitle" hidden>
+        <div class="modalCard">
+          <h2 id="captureTitle">Captured photo</h2>
+          <img id="capturedImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%23282f2b'/%3E%3C/svg%3E" alt="Room screenshot preview" />
+          <p id="captureStatus" role="status"></p>
+          <footer>
+            <button type="button" id="discardShot">Discard</button>
+            <button type="button" id="saveShot" class="primary">Save to device</button>
+          </footer>
+        </div>
+      </section>
+
+      <section id="joinDialog" class="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="joinTitle" hidden>
+        <form id="joinForm" class="modalCard">
+          <h2 id="joinTitle">Join a shared room</h2>
+          <p id="joinNote"></p>
+          <label>6-character code
+            <input id="joinCodeInput" maxlength="6" autocomplete="off" placeholder="ABC234" required />
+          </label>
+          <p id="joinError" role="alert"></p>
+          <footer>
+            <button type="button" id="cancelJoin">Cancel</button>
+            <button id="submitJoin" class="primary">Join</button>
+          </footer>
+        </form>
+      </section>
+
+      <section id="sessionDialog" class="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="sessionTitle" hidden>
+        <div class="modalCard">
+          <h2 id="sessionTitle">Live Co-op</h2>
+          <div id="sessionBody"></div>
+          <p id="sessionError" role="alert"></p>
+          <footer>
+            <button type="button" id="closeSession">Close</button>
+          </footer>
+        </div>
+      </section>
+
+      <section id="reconnectOverlay" class="modalBackdrop" role="alertdialog" aria-modal="true" aria-labelledby="reconnectHeading" hidden>
+        <div class="modalCard">
+          <h2 id="reconnectHeading">Reconnecting…</h2>
+          <p id="reconnectText"></p>
+          <footer>
+            <button type="button" id="reconnectLeave" class="danger">Leave session</button>
+          </footer>
+        </div>
+      </section>
+
+      <input type="file" id="photoInput" accept="image/*" hidden />
+      <section id="photoDialog" class="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="photoTitle" hidden>
+        <div class="modalCard">
+          <h2 id="photoTitle">Frame photo preview</h2>
+          <img id="photoPreview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 400'%3E%3Crect width='320' height='400' fill='%23efe4d4'/%3E%3C/svg%3E" alt="Compressed frame preview" />
+          <p id="photoMeta"></p>
+          <p id="photoError" role="alert"></p>
+          <footer>
+            <button type="button" id="cancelPhoto">Cancel</button>
+            <button type="button" id="confirmPhoto" class="primary">Use photo</button>
+          </footer>
+        </div>
       </section>
 
       <form id="settings" hidden>

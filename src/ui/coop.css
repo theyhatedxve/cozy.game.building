@@ -1,0 +1,88 @@
+#overlayLabels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sceneBadge {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+
+#sessionBody { display: grid; gap: 10px; }
+
+.codeBox {
+  font-family: ui-monospace, monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #e9eee5;
+  color: #285844;
+}
+
+#joinCodeInput {
+  text-transform: uppercase;
+  font-family: ui-monospace, monospace;
+  font-size: 1.35rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+#photoHud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#photoHud > * {
+  pointer-events: auto;
+}
+
+#exitPhotoMode {
+  position: fixed;
+  top: var(--top);
+  left: var(--left);
+  box-shadow: var(--shadow);
+}
+
+#captureShot {
+  position: fixed;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow);
+  padding: 10px 24px;
+}
+
+#capturedImage {
+  width: 100%;
+  max-height: 46dvh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #282f2b;
+}
+
+#reconnectOverlay {
+  z-index: 30;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}

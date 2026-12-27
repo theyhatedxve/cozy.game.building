@@ -1,8 +1,13 @@
-import { floors, moods, sizes, walls, type Room } from '../state/room';
 import { save } from '../local/rooms';
 import type { showRoom } from '../scene/view';
+import { validatePlacement } from '../state/placement';
+import { floors, moods, sizes, walls, type Room } from '../state/room';
+import type { createCoopSession } from '../state/session';
 
-export function roomSettings(view: ReturnType<typeof showRoom>) {
+export function roomSettings(
+  view: ReturnType<typeof showRoom>,
+  session: ReturnType<typeof createCoopSession>,
+) {
   const form = document.querySelector<HTMLFormElement>('#settings')!;
   const name = form.querySelector<HTMLInputElement>('#name')!;
   const submit = form.querySelector<HTMLButtonElement>('#save')!;
@@ -24,9 +29,11 @@ export function roomSettings(view: ReturnType<typeof showRoom>) {
 
   return function open(owner: string, original: Room, close: (room?: Room) => void) {
     const creating = !original.updatedAt;
+    const isGuest = !creating && session.getRole() === 'guest';
     form.hidden = false;
     form.querySelector('#panelTitle')!.textContent = creating ? 'New room' : 'Finishes & light';
     form.querySelector<HTMLElement>('#sizeLabel')!.hidden = !creating;
+    name.readOnly = isGuest;
     submit.textContent = creating ? 'Create' : 'Save';
     error.textContent = '';
     name.value = original.name;
@@ -42,7 +49,7 @@ export function roomSettings(view: ReturnType<typeof showRoom>) {
     function draft(): Room {
       return {
         ...original,
-        name: name.value.trim(),
+        name: isGuest ? original.name : name.value.trim(),
         size: size.value as Room['size'],
         floorTexture: floor.value as Room['floorTexture'],
         wallTexture: wall.value as Room['wallTexture'],
@@ -69,10 +76,25 @@ export function roomSettings(view: ReturnType<typeof showRoom>) {
         name.focus();
         return;
       }
+      const next = draft();
+      for (const item of next.items) {
+        const check = validatePlacement(next, item);
+        if (!check.ok) {
+          error.textContent = check.reason ?? 'Existing furniture does not fit.';
+          return;
+        }
+      }
       form.inert = true;
       submit.textContent = 'Saving…';
       try {
-        const room = await save(owner, draft(), view.thumbnail());
+        if (!creating && session.isActive()) {
+          const shared = await session.commitEdit('finish', undefined, next, view.thumbnail());
+          if (!shared.ok) throw new Error(shared.reason ?? 'Could not save shared finishes.');
+          form.hidden = true;
+          close(shared.room);
+          return;
+        }
+        const room = await save(owner, next, view.thumbnail());
         form.hidden = true;
         close(room);
       } catch (reason) {
