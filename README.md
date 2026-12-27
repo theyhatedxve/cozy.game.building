@@ -1,61 +1,68 @@
-# Cozy Room Builder
+# Cozy Room Builder · Android 0.2.0
 
-Phase 0 opens a furnished reading nook. Drag to orbit, pinch to zoom and slide two fingers together to pan. Reset view restores the starting camera. The counter tracks page launches in IndexedDB. It does not save camera changes or player data.
+Sign in once online, create named rooms, then reopen and edit them offline. Each account has a separate gallery on this device. Signing out hides its rooms and requires online sign-in again. Clearing app data or uninstalling the app removes local saves. There is no cloud room backup.
 
-![Android emulator after a cold restart](docs/phase-0-android.png)
+![Sunset room restored on the Pixel emulator](docs/phase-2-android.png)
+
+## Try the APK
+
+1. Install `android/app/build/outputs/apk/debug/app-debug.apk` over the Phase 0 debug build. The package is `com.devdeybos.cozyroom.debug`.
+2. Tap **Create account**, enter an email and password, then submit. If confirmation is required, open the email link, return to the app and sign in. Check the Supabase Site URL if the confirmation page leads to localhost.
+3. Choose **New room** and enter a name. Scroll the panel for size, floor, walls and lighting. Choose **Create** to save the room. Small is 4 × 3 m, Medium is 5 × 4 m and Large is 7 × 6 m.
+4. Drag to orbit through all four corners. Pinch to zoom, pan with two fingers and use **Reset view** to return to the initial angle. **Finishes & light** previews changes. Save commits them and Cancel restores the previous room.
+5. Force-stop the app, enable airplane mode, reopen and tap **Resume**. Check the room name, finishes, colors and lighting. Sign out and check that another account sees only its own rooms.
+
+The reading nook illustrates the welcome screen. New rooms start empty. Furniture editing belongs to Phase 3.
 
 ## Run locally
 
-Use Node 24.20.0, npm 11 and the pinned dependency versions in package-lock.json.
+Use Node 24.20.0 and npm 11. Copy `.env.example` to `.env.local` if the local file is missing. Set `VITE_SUPABASE_URL` to the development project's HTTPS URL and `VITE_SUPABASE_ANON_KEY` to its publishable or legacy anon key. All Vite client variables are public. Keep database passwords, service-role keys and other secrets out of these files. Enable email/password Auth. No custom SQL tables are needed for these phases.
 
 ```powershell
 npm.cmd ci
 npm.cmd run dev
 ```
 
-## Build the Android debug app
+## Verify and build
 
-Use Android SDK 37 and the Java runtime bundled with Android Studio. Set ANDROID_HOME and JAVA_HOME locally. Run from the project root after installing dependencies.
+Use installed Chrome for the browser test. The test intercepts requests and uses simulated Supabase responses. It does not create live accounts. Android builds use SDK 37 and the Android Studio Java runtime. Set ANDROID_HOME and JAVA_HOME locally.
 
 ```powershell
+npm.cmd test
 npm.cmd run android:sync
 .\android\gradlew.bat -p android assembleDebug
 ```
 
-The sync command checks TypeScript, builds the web app and copies dist into the native project. Run it again after editing the web app. Open android/ in Android Studio to deploy, or install android/app/build/outputs/apk/debug/app-debug.apk on a test phone. The debug ID is com.devdeybos.cozyroom.debug.
+Sync rebuilds and copies the web app to Android. Repeat it after editing the web app or changing environment settings. With a disposable emulator connected, run `.\android\gradlew.bat -p android :app:connectedDebugAndroidTest` to check the package and orientation.
 
-## Check on a phone
+## File guide for Phases 1 and 2
 
-1. Launch in portrait and check that the room opens in landscape. Rotate to the opposite landscape position.
-2. Check the room renders, drag with one finger, then pan and pinch with two. Reset after each gesture.
-3. Note the device launch count. Force-stop the app, switch to airplane mode and reopen. Check that the count increases by one and that the room still renders. Keep the app installed and preserve its data between launches.
-4. With one authorized device connected, run `.\android\gradlew.bat -p android connectedDebugAndroidTest` to check the installed manifest.
+| Path | Responsibility |
+| --- | --- |
+| `docs/phase-2-android.png` | Shows the saved sunset room after an Android force-stop and restart. |
+| `README.md` | Describes setup, phone checks and code ownership. |
+| `.env.example` | Lists the two public settings needed for Supabase Auth. |
+| `.env.local` | Holds this machine's project URL and publishable key. |
+| `.gitignore` | Excludes local settings while allowing the example file. |
+| `package.json` | Pins Supabase, IndexedDB and test dependencies and provides the test command. |
+| `package-lock.json` | Locks the npm dependency tree. |
+| `tsconfig.json` | Includes the Vite configuration in strict type checks. |
+| `vite.config.ts` | Checks the HTTPS URL and rejects non-client Supabase key formats. |
+| `android/app/build.gradle` | Increments the Android version to 0.2.0, version code 2. |
+| `index.html` | Defines the sign-in, gallery, room editor and settings controls. |
+| `src/main.ts` | Routes between screens and reuses one renderer. |
+| `src/supabase/auth.ts` | Handles email authentication, the local account marker and sign-out. |
+| `src/local/rooms.ts` | Reads account-specific IndexedDB saves and commits each room with its thumbnail. |
+| `src/local/launches.ts` | Removed the Phase 0 diagnostic counter from the app. |
+| `src/state/room.ts` | Defines dimensions, finishes, lighting and the versioned room format. |
+| `src/scene/readingNook.ts` | Keeps the original demo furniture on the welcome screen. |
+| `src/scene/room.ts` | Builds the scaled shell and hides the two camera-facing walls. |
+| `src/scene/finishes.ts` | Generates repeating wood, tile, brick and woven rug textures. |
+| `src/scene/view.ts` | Manages lighting, orbit, zoom, thumbnail capture and graphics cleanup. |
+| `src/ui/welcome.ts` | Shows login, registration, confirmation and sign-out feedback. |
+| `src/ui/gallery.ts` | Shows room thumbnails, save times, offline status and resume actions. |
+| `src/ui/settings.ts` | Previews room changes and handles creating, saving and cancelling them. |
+| `src/ui/room.css` | Styles the landscape screens, safe areas and touch controls. |
+| `tests/rooms.test.mjs` | Tests account separation and offline room persistence across Chrome restarts. |
 
-## Code layout
-
-- `index.html` defines the canvas, controls and storage status.
-- `src/ui/room.css` positions the controls inside the screen's safe areas.
-- `src/main.ts` connects the controls, scene and storage indicator.
-- `src/scene/room.ts` builds the room and furniture in metres.
-- `src/scene/view.ts` owns rendering, light and the camera.
-- `src/local/launches.ts` keeps the restart check in a dedicated diagnostic database.
-- `.nvmrc` selects the Node version.
-- `.gitignore` excludes dependencies, web builds, logs, environment files and signing keys.
-- `package.json` pins packages and defines the development, build and sync commands.
-- `package-lock.json` records the complete npm dependency tree.
-- `tsconfig.json` enables strict TypeScript checks.
-- `capacitor.config.ts` defines the native app identity and web directory.
-- `docs/phase-0-android.png` shows the Pixel emulator after a force-stop and second launch.
-
-## Native project
-
-Capacitor generated the Android Studio project in `android/`. Keep its wrapper and source in version control. Do not commit build outputs or local SDK paths.
-
-- `android/app/build.gradle` separates the debug package and sets the initial app version.
-- `android/app/src/main/AndroidManifest.xml` restricts the phone activity to both landscape orientations.
-- `android/gradle/wrapper/gradle-wrapper.properties` selects Gradle 9.8.1.
-- `android/app/src/androidTest/java/com/devdeybos/cozyroom/RoomShellTest.java` checks the debug package name and landscape declaration.
-- Removed `android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java` because it asserted the template package name.
-- Removed `android/app/src/test/java/com/getcapacitor/myapp/ExampleUnitTest.java` because it only tested arithmetic.
-
-See [the technical plan](docs/TECHNICAL_PLAN.md) for the remaining phases.
+See [the technical plan](docs/TECHNICAL_PLAN.md) for subsequent phases.
