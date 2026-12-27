@@ -127,12 +127,20 @@ async function setupAndDecorate(page) {
   await page.getByRole('tab', { name: 'Wall Pieces' }).click();
   await page.click('[data-catalog="photo_frame"]');
   await page.click('#confirmPlace');
+  const roomCanvas = page.locator('canvas');
+  const viewPoint = { x: 420, y: 380 };
+  await page.mouse.move(viewPoint.x, viewPoint.y);
+  const emptyFrame = await roomCanvas.screenshot();
   const fileChooserPromise = page.waitForEvent('filechooser');
   await page.click('#choosePhoto');
   const chooser = await fileChooserPromise;
   await chooser.setFiles({ name: 'memory.png', mimeType: 'image/png', buffer: TINY_PNG });
   await page.waitForSelector('#photoDialog');
   await page.click('#confirmPhoto');
+  await page.waitForSelector('#photoDialog', { state: 'hidden' });
+  await page.getByText('Saved on device', { exact: true }).waitFor();
+  await page.mouse.move(viewPoint.x, viewPoint.y);
+  assert.ok(!(await roomCanvas.screenshot()).equals(emptyFrame), 'The photo should change the rendered frame');
 
   // 6. Place Floor Lamp on the right side (x = 1.75m, z = 0) and toggle it off.
   await page.getByRole('tab', { name: 'Decor & Lamps' }).click();

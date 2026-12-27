@@ -1,66 +1,77 @@
 # Cozy Room Builder handoff
 
-**27 December 2026 · Android 0.2.0 · version code 2 · source baseline `02ccc18`**
+**27 December 2026 · Phases 1–6 implemented in web & SQL · source baseline `dd371fa` · Android APK & release build postponed**
 
-Phases 1 and 2 are implemented. **Next, verify real email sign-in and offline saves on a physical phone.** Phase 3 furniture editing has not started. The furnished reading nook is the welcome illustration. Player rooms start empty.
+Phases 1 through 6 are implemented across TypeScript, Three.js, IndexedDB, and Supabase SQL migrations. Every handwritten code, stylesheet, HTML, SQL, and test file is kept under 300 physical lines with one clear responsibility per file. **Packaging the updated Android APK and signed release build is intentionally postponed** until live Supabase migrations and two-phone acceptance checks are scheduled.
 
-## Current build
+## Current build status
 
-- The local debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Its package is `com.devdeybos.cozyroom.debug`.
-- Install over the existing debug build with the same signing key. Uninstalling or clearing app data removes local rooms. There is no cloud backup.
-- Use the [technical plan](TECHNICAL_PLAN.md) for phase order. The [original plan](PLAN.md) predates the decision to bring authentication and local saves forward.
+- **Web bundle & tests (`dist/`):** Up to date with Phases 1–6 (`npm.cmd test` passes both solo and multi-client co-op browser suites).
+- **Supabase staging:** Browser testers exercised sign-in, room sharing and guest edits against the staging project. Confirm its migration history and private Realtime policies before Android testing. The workspace includes a fourth migration for photo permissions. See [photo permissions SQL](../supabase/migrations/20261227000400_coop_photo_permissions.sql).
+- **Android APK (`android/app/build/outputs/apk/debug/app-debug.apk`):** Still holds the earlier debug build (`com.devdeybos.cozyroom.debug`, version `0.2.0`, `versionCode 2`). Re-running `cap sync android`, `assembleDebug`, and signed `assembleRelease` is postponed. Install over existing debug builds with the same signing key when ready so device-local saves are preserved.
 
 ## What has been verified
 
 | Evidence | Result | Remaining check |
 | --- | --- | --- |
-| Phase 0 phone test | The owner confirmed that the APK ran and accepted pinch, pan and drag. | Repeat on 0.2.0 with a saved room. |
-| Live Supabase settings | The project accepted the public key. Email sign-up is enabled and confirmation is required. | Real email delivery, confirmation redirect and password sign-in. |
-| Chrome test with simulated Auth | Three sizes, saved finishes, offline restart, cancel, rename, sign-out and two-account isolation passed. | Repeat with real accounts on Android. |
-| Pixel emulator with simulated sign-in | The APK built and opened in landscape. After a force-stop, “Seaside studio” reopened with brick walls and sunset lighting. [View screenshot](phase-2-android.png). | Check offline restart on the target phone. |
-| Orbit on the software-rendered emulator | Android reported 15 janky frames out of 15 during one swipe. The cutaway switched walls correctly. | Measure on physical hardware before drawing conclusions about phone performance. |
+| Phase 0 & Phase 2 device/emulator checks | Early APK ran on phone with pinch, pan, and drag; emulator reopened saved finishes after force-stop ([screenshot](phase-2-android.png)). | Re-measure frame time (30 fps target in a furnished Large room with two characters) on physical phones once the updated APK is built. |
+| Live Supabase Auth configuration | Project accepted public key; email sign-up and confirmation are enabled. | Verify real email delivery, confirmation redirect, and deployed co-op SQL migrations + Storage/Realtime policies. |
+| Solo Chrome suite ([`tests/rooms.test.mjs`](../tests/rooms.test.mjs)) | Passed online + offline restart: 3 room sizes, finishes, cancel/rename, two-account isolation, v1 → v2 schema upgrade (preserving `previous` snapshot), v99 future-version skip protection, desk carrying attached mug, child-delete guard, 45°/90° OBB wall-clipping rejection, undo/redo, recolor, compressed local photo frame, lamp toggle, character editor, 1st/3rd-person view switch in place, leaving a bed and reopening standing, chair sit/stand, and blocked walk-checkpoint floor recovery. | Repeat solo offline journey on a physical Android phone. |
+| Multi-client Co-op & Polish Chrome suite ([`tests/coop_and_polish.test.mjs`](../tests/coop_and_polish.test.mjs)) | Passed across 3 isolated browser contexts: host publication & 6-char code, guest join, 3rd-player rejection, slot-0 move contention, shared frame photo upload & host retention, side-by-side 2-spot sofa seating with independent 1st/3rd-person cameras, 60-second host-stale reconnect overlay, guest kick & code rotation, Web Audio mute sync, and Photo Mode clean PNG screenshot capture. | Execute against live Supabase Postgres/Storage/Realtime on two physical Android phones. |
 
-## Phone acceptance checklist
+## Staging browser playtest
 
-1. On a fresh test installation, launch offline. Check that sign-in explains the connection requirement. Avoid clearing an installation that contains saves.
-2. Connect, create account A, confirm the email, return to the app and sign in. If the link leads to localhost, check the Supabase Auth Site URL.
-3. Create Small (4 × 3 m), Medium (5 × 4 m) and Large (7 × 6 m) rooms. Save different colors, textures and Day, Sunset or Night lighting. Cancel one edit and verify that the previous finish returns.
-4. Force-stop the app, enable airplane mode, reopen and resume a room. Verify its name, finishes and lighting. Save an offline change and reopen it.
-5. Sign out. Confirm the gallery is hidden. Reconnect, sign in as account B and check that A's rooms are absent. Switch back to A and verify the offline change.
-6. Orbit through all four corners, pinch, pan and reset. Record the phone model, Android and WebView versions, room size, lighting and any frame drops or shading defects.
+The tester reported that the staging browser test was good overall. The following checks have specific results or follow-up evidence.
 
-## Where to continue
-
-| File | What the next developer needs to know |
+| Check | Recorded result |
 | --- | --- |
-| [App entry](../src/main.ts) | Routes between welcome, gallery and editor and reuses one renderer. |
-| [Auth](../src/supabase/auth.ts) | The local marker selects a gallery offline. Protected online operations must use a valid Supabase session. |
-| [Room model](../src/state/room.ts) | Schema v1 declares `items: never[]`. The reader rejects nonempty item arrays. |
-| [Local saves](../src/local/rooms.ts) | IndexedDB keys use owner and room ID. Saves check `updatedAt` and commit the document and thumbnail together. |
-| [Settings](../src/ui/settings.ts) | Shows a draft until Save or Cancel. Keep unconfirmed changes out of durable saves. |
-| [Room geometry](../src/scene/room.ts) and [view](../src/scene/view.ts) | Own the cutaway shell, camera, lighting, thumbnails and graphics cleanup. |
-| [Browser test](../tests/rooms.test.mjs) | Intercepts Auth requests and uses a temporary Chrome profile. Extend it for furniture persistence. |
+| Host sharing and guest join | The host screenshot showed **Guest connected** after the second account joined. |
+| Guest furniture persisted | The tester confirmed the guest's sofa stayed after **End sharing**, then completed the refresh-and-reopen check. |
+| Guest removal | The tester completed the removal and old-code check. |
+| Photo upload permissions | The original Storage failure was reproduced in embedded PostgreSQL. The fourth migration passed checks for host and guest access, unrelated-user denial, and access after sharing ends. Confirm the live staging deployment and retest guest upload and host offline retention. |
+| Blank wall frame | Fixed the photo surface being hidden behind the frame backing. Both browser suites passed after the fix, including a new rendering assertion. A later staging screenshot showed a photo rendered on the wall. |
+| Partner avatars in Walk Mode | The client renders the partner after receiving presence and pose updates. The repo migrations contain no private Realtime channel policies. Record a live pass when both players can see each other move from separate browser profiles or phones. |
 
-## Suggested first Phase 3 task
+## Architecture & module map
 
-Start with a desk and a mug. **Update the room type and reader together** before saving the first item. Otherwise the gallery will skip furnished rooms. Keep existing empty v1 rooms readable, preserve the prior snapshot during upgrades and reject unknown newer versions without overwriting them.
+| Path | Responsibility |
+| --- | --- |
+| [`src/main.ts`](../src/main.ts) | Routes Welcome, Gallery, Character Editor, Room Settings, Build Mode, Walk Mode, Photo Mode, Join/Co-op dialogs, and Escape/Back unwinding. |
+| [`src/state/room.ts`](../src/state/room.ts) | Schema v2 room & item validator (cycle-free support refs, 45° yaw multiples, v1 backward reader, unknown version rejection). |
+| [`src/state/placement.ts`](../src/state/placement.ts) & [`history.ts`](../src/state/history.ts) | Support-relative world poses, 2D OBB + height-interval collisions, grid snapping, dependent child checks, and guarded Undo/Redo stack. |
+| [`src/state/character.ts`](../src/state/character.ts) & [`walk.ts`](../src/state/walk.ts) | Allowlisted character appearance options, swept-circle player collision, seat/bed occupancy slots, clear-exit checks, and spiral clear-floor recovery. |
+| [`src/state/session.ts`](../src/state/session.ts) & [`reconcile.ts`](../src/state/reconcile.ts) | Host/guest co-op coordinator, 5s heartbeat, 60s grace pause, item claims, guarded edits, and divergent `(Recovery)` room copy preservation. |
+| [`src/local/rooms.ts`](../src/local/rooms.ts), [`media.ts`](../src/local/media.ts), [`player.ts`](../src/local/player.ts) | IndexedDB v2 (`cozy-room-saves`) for rooms, metadata-stripped compressed frame JPEGs (`<= 1280px`, `<= 1 MiB`), character profiles, and walk checkpoints. |
+| [`src/furniture/catalog.ts`](../src/furniture/catalog.ts) & [`models.ts`](../src/furniture/models.ts) | 23 procedural low-poly furniture/decor items across 5 categories, support surfaces, 1–2 interaction spots, photo frames, and point-lit lamps. |
+| [`src/character/rig.ts`](../src/character/rig.ts) | Articulated low-poly character mesh with standing, walk-cycle, seated, and reclining poses. |
+| [`src/scene/view.ts`](../src/scene/view.ts), [`room.ts`](../src/scene/room.ts), [`items.ts`](../src/scene/items.ts), [`picking.ts`](../src/scene/picking.ts), [`walkView.ts`](../src/scene/walkView.ts), [`partnerView.ts`](../src/scene/partnerView.ts) | Shared WebGL renderer, cutaway vs full walls, raycast picking & move-handle drag, 1st/3rd-person walk camera with wall arm shortening, live interpolated partner avatar, screen badges, and clean PNG photo capture. |
+| [`src/supabase/`](../src/supabase/auth.ts) (`auth.ts`, `profile.ts`, `photos.ts`, `rooms.ts`, `sessions.ts`, `realtime.ts`) | Authenticated Supabase client, profile sync, private `room-photos` upload/download, RPC wrappers, and private `room:<id>:<session>` Realtime channel (10 Hz motion cap). |
+| [`src/ui/`](../src/ui/build.ts) (`build.ts`, `buildCommit.ts`, `catalogPanel.ts`, `itemToolbar.ts`, `framePhoto.ts`, `characterEditor.ts`, `walkControls.ts`, `walkInput.ts`, `joinDialog.ts`, `sessionPanel.ts`, `photoMode.ts`, `sound.ts`, `settings.ts`, `gallery.ts`, `welcome.ts`) | Accessible touch & keyboard UI overlays (`>= 48 × 48 px` targets), synthesized Web Audio SFX with mute, Photo Mode review sheet, and responsive landscape CSS (`room.css`, `walk.css`, `coop.css`). |
+| [`supabase/migrations/`](../supabase/migrations/20261227000100_coop_schema.sql) | SQL tables, RLS policies, private `room-photos` Storage rules, and `SECURITY DEFINER` RPCs for sessions, claims, media, and guarded edits. |
 
-1. Define stable item IDs, transforms, footprints and support references using the [system design](SYSTEM_DESIGN.md). Keep scene meshes derived from room data.
-2. Add original desk and mug models under `src/furniture/`. Preview placement, validate bounds and collisions, then commit a confirmed edit. Preserve camera gestures outside the move handle.
-3. Place the mug on the desk, move and rotate the desk near a wall, undo, then reload. Verify the mug stays attached and neither item clips through the wall.
-4. Continue with the remaining catalog, snapping and free movement, 45°/90° rotation, recoloring, duplication, deletion, undo/redo and local photo frames. See [screen flows](SCREEN_FLOWS.md) and [design guidelines](design_guidelines.md).
+## Next steps when resuming release preparation
 
-## Reproduce the build
+1. **Confirm staging backend setup.** Check which migrations were applied. If the fourth migration is still pending, apply it on staging and confirm private photo access with two accounts. Verify that private Realtime channels authorize current room members. Record the live photo and avatar results.
+2. **Sync & build the debug APK (currently postponed):** Sync the web bundle into Capacitor and build `app-debug.apk` to run the physical two-phone matrix in [`CI_CD_ROADMAP.md`](CI_CD_ROADMAP.md).
+3. **Device acceptance checks:**
+   - Fresh install offline message → online sign-up/confirmation → offline room creation, desk + mug movement/rotation, local frame photo, character edit, bed exit standing resume, and blocked-checkpoint recovery.
+   - Two-phone live session. Check simultaneous item and seat claims. In Walk Mode, verify that both players can see each other move and sit with independent cameras. After ending sharing, force-stop the host app and reopen offline to verify the guest's furniture and photo survived. Test the host's 60-second reconnect window and guest removal.
+   - Accessibility & comfort: TalkBack traversal, accessible room-item dropdown, enlarged system font, display cutout insets, reduced motion, mute persistence, and Photo Mode export.
+4. **Signed release APK:** Configure an external release keystore (kept out of git), increment `versionCode` and app version, run `assembleRelease`, verify with `apksigner`, and test upgrading an existing installation without losing saved rooms.
 
-Follow the [README](../README.md) for prerequisites. Use Node 24.20.0, npm 11, installed Chrome, Android SDK 37 and Android Studio's Java runtime. On a new checkout, copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with the project URL and publishable key. Never bundle database passwords or service-role keys.
+## Commands
 
-Run from the project root in PowerShell.
+Run web verification anytime from the project root in PowerShell (does **not** build the Android APK):
 
 ```powershell
 npm.cmd ci
+npm.cmd run typecheck
 npm.cmd test
+```
+
+When ready to resume Android packaging later:
+
+```powershell
 npm.cmd run android:sync
 .\android\gradlew.bat -p android assembleDebug
 ```
-
-Repeat sync and assembly after web or environment changes. The [delivery roadmap](CI_CD_ROADMAP.md) covers later release and two-phone checks.

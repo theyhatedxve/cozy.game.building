@@ -162,12 +162,14 @@ export function buildFurnitureMesh(item: RoomItem, photoTexture?: Texture | null
       break;
     case 'photo_frame': {
       box(c, w, h, d * 0.85, 0, h / 2, d * 0.42, 0.02);
-      box(CREAM, w - 0.1, h - 0.1, 0.02, 0, h / 2, d * 0.8, 0);
+      const backingDepth = 0.02;
+      const backingCenter = d * 0.8;
+      box(CREAM, w - 0.1, h - 0.1, backingDepth, 0, h / 2, backingCenter, 0);
       const artMat = photoTexture
         ? new MeshStandardMaterial({ map: photoTexture, roughness: 0.7 })
         : mat('#e6b88a', 0.8);
       const art = new Mesh(new PlaneGeometry(w - 0.15, h - 0.15), artMat);
-      art.position.set(0, h / 2, d * 0.85 + 0.006);
+      art.position.set(0, h / 2, backingCenter + backingDepth / 2 + 0.001);
       art.userData.sharedMap = Boolean(photoTexture);
       group.add(art);
       break;
