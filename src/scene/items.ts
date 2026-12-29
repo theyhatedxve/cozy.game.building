@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, CylinderGeometry, EdgesGeometry, Group,
-  LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry,
+  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry,
   RingGeometry, SRGBColorSpace, Texture,
 } from 'three';
 import { getCatalogItem } from '../furniture/catalog';
@@ -15,6 +15,7 @@ export interface PreviewState {
 
 export function disposeGroup(group: Group) {
   group.traverse(obj => {
+    if (obj instanceof InstancedMesh) obj.dispose();
     if (obj instanceof Mesh || obj instanceof LineSegments) {
       obj.geometry.dispose();
       const mat = obj.material;
@@ -130,9 +131,10 @@ export function buildItemsLayer(
     if (!pose || !def) continue;
     const isPreview = preview?.item.id === item.id;
     const tex = item.photoId ? textures.get(item.photoId) ?? null : null;
-    const meshGroup = buildFurnitureMesh(item, tex);
+    const meshGroup = buildFurnitureMesh(item, tex, room.lighting);
     meshGroup.position.set(pose.x, pose.y, pose.z);
     meshGroup.rotation.y = pose.yaw;
+    meshGroup.scale.setScalar(item.scale ?? 1);
     meshGroup.traverse(child => {
       child.userData.itemId = item.id;
       if (isPreview && child instanceof Mesh && child.material) {
@@ -165,7 +167,18 @@ export function buildItemsLayer(
     const wallIdx = rootWallOf(activeItems, item);
     if (wallIdx !== null) {
       meshGroup.visible = walls[wallIdx]?.visible ?? true;
-      wallBound.push({ group: meshGroup, wall: wallIdx });
+      if (!item.hidden || isPreview || selectedId === item.id) wallBound.push({ group: meshGroup, wall: wallIdx });
+    }
+    if (item.hidden && !isPreview && selectedId !== item.id) {
+      meshGroup.visible = false;
+    } else if (item.hidden && selectedId === item.id) {
+      meshGroup.traverse(child => {
+        if (child instanceof Mesh && child.material && !child.userData.isMoveHandle) {
+          child.material = child.material.clone();
+          child.material.transparent = true;
+          child.material.opacity = 0.32;
+        }
+      });
     }
     root.add(meshGroup);
     if (!isPreview) itemMeshes.push(meshGroup);

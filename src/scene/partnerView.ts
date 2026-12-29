@@ -1,10 +1,10 @@
 import { Scene, Vector3, type Camera } from 'three';
 import { createCharacter, type CharacterRig } from '../character/rig';
 import { getCatalogItem } from '../furniture/catalog';
-import type { CharacterAppearance } from '../state/character';
 import { itemWorldPose } from '../state/placement';
 import type { Room } from '../state/room';
-import type { ActivePose } from '../state/walk';
+import { jumpHeight } from '../character/motion';
+import { JUMP_MS, RUN_STRIDE, WALK_STRIDE, type ActivePose } from '../state/walk';
 import type { PartnerPresence } from '../supabase/realtime';
 import type { ClaimRecord } from '../supabase/rooms';
 
@@ -16,58 +16,89 @@ export interface ScreenBadge {
   y: number;
 }
 
-export function createPartnerView(scene: Scene) {
+export function createPartnerView(scene: Scene, redraw: () => void) {
   let rig: CharacterRig | null = null;
   let lastAppearanceKey = '';
   let currentPose: ActivePose | null = null;
   let walkPhase = 0;
+  let frame = 0;
+  let lastTarget: ActivePose | null = null;
+
+  function stopMotion() {
+    cancelAnimationFrame(frame);
+    lastTarget = currentPose = null;
+    walkPhase = 0;
+  }
 
   function clear() {
+    stopMotion();
     if (rig) {
       scene.remove(rig.root);
       rig.dispose();
       rig = null;
     }
     lastAppearanceKey = '';
-    currentPose = null;
-    walkPhase = 0;
   }
 
   function updatePartner(partner: PartnerPresence | null, targetPose: ActivePose | null) {
     if (!partner || !targetPose) {
       if (rig) rig.root.visible = false;
-      currentPose = null;
+      stopMotion();
       return;
     }
     const key = JSON.stringify(partner.appearance);
     if (!rig || key !== lastAppearanceKey) {
       clear();
       lastAppearanceKey = key;
-      rig = createCharacter(partner.appearance as CharacterAppearance);
+      rig = createCharacter(partner.appearance);
       scene.add(rig.root);
     }
     rig.root.visible = true;
 
+    if (targetPose === lastTarget) return;
+    lastTarget = targetPose;
+    cancelAnimationFrame(frame);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!currentPose || reduced || currentPose.kind !== targetPose.kind) {
-      currentPose = { ...targetPose };
-    } else {
-      const dx = targetPose.x - currentPose.x;
-      const dz = targetPose.z - currentPose.z;
-      const dist = Math.hypot(dx, dz);
-      currentPose = {
-        ...targetPose,
-        x: currentPose.x + dx * 0.35,
-        y: currentPose.y + (targetPose.y - currentPose.y) * 0.35,
-        z: currentPose.z + dz * 0.35,
-      };
-      if (targetPose.kind === 'stand' && dist > 0.005) walkPhase += dist * 3.8;
-      else walkPhase = 0;
+    const target = targetPose;
+    const now = performance.now();
+    const jump = target.jump ?? 0;
+    const jumpStart = !reduced && target.kind === 'stand' && Number.isFinite(jump) && jump > 0 && jump < 1
+      ? now - jump * JUMP_MS : -Infinity;
+    if (!currentPose || reduced || currentPose.kind !== target.kind) {
+      currentPose = { ...target };
+      walkPhase = 0;
     }
-
-    rig.root.position.set(currentPose.x, currentPose.y, currentPose.z);
-    rig.root.rotation.y = currentPose.facing;
-    rig.setPose(currentPose.kind, reduced ? 0 : walkPhase);
+    let last = now;
+    function advance(time: number) {
+      if (!rig || !currentPose) return;
+      const factor = 1 - Math.exp(-Math.max(0, time - last) / 55);
+      last = time;
+      const dx = target.x - currentPose.x;
+      const dz = target.z - currentPose.z;
+      const dy = target.y - currentPose.y;
+      const distance = Math.hypot(dx, dy, dz);
+      const moving = distance > 0.005;
+      const running = target.running === true;
+      const t = Math.max(0, (time - jumpStart) / JUMP_MS);
+      const progress = t < 1 ? t : 0;
+      currentPose = {
+        ...target, jump: progress,
+        x: moving ? currentPose.x + dx * factor : target.x,
+        y: moving ? currentPose.y + dy * factor : target.y,
+        z: moving ? currentPose.z + dz * factor : target.z,
+      };
+      if (moving && target.kind === 'stand') walkPhase += distance * factor * (running ? RUN_STRIDE : WALK_STRIDE);
+      else walkPhase = 0;
+      rig.root.position.set(currentPose.x, currentPose.y, currentPose.z);
+      rig.root.rotation.y = currentPose.facing;
+      rig.setPose(target.kind, walkPhase, 0, running && !target.climbing, progress, 1, target.climbing);
+      if (moving || t < 1) frame = requestAnimationFrame(animate);
+    }
+    function animate(time: number) {
+      advance(time);
+      redraw();
+    }
+    advance(now);
   }
 
   function projectPoint(canvas: HTMLCanvasElement, camera: Camera, wx: number, wy: number, wz: number): [number, number] | null {
@@ -93,7 +124,7 @@ export function createPartnerView(scene: Scene) {
     const color = partner?.cursorColor ?? '#ce6542';
 
     if (partner && currentPose && rig?.root.visible) {
-      const headY = currentPose.kind === 'stand' ? 1.82 : currentPose.y + 1.05;
+      const headY = currentPose.kind === 'stand' ? currentPose.y + 1.88 + jumpHeight(currentPose.jump ?? 0) : currentPose.y + 1.05;
       const pt = projectPoint(canvas, camera, currentPose.x, headY, currentPose.z);
       if (pt) badges.push({ key: 'partner', text: name, color, x: pt[0], y: pt[1] });
     }
