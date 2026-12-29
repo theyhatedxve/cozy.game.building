@@ -2,6 +2,16 @@
 @import './coop.css';
 @import './welcome.css';
 @import './home.css';
+@import './character.css';
+@import './join.css';
+@import './editor.css';
+@import './catalog.css';
+@import './dialogs.css';
+@import './options.css';
+@import './motion.css';
+@import './loader.css';
+@import './splash.css';
+@import './onboarding.css';
 
 :root {
   font-family: system-ui, sans-serif;
@@ -71,25 +81,11 @@ input, select { width: 100%; font-size: 1rem; font-weight: 400; }
 #floorTexture, #wallTexture, #lighting { text-transform: capitalize; }
 input[type="color"] { width: 54px; padding: 4px; }
 
-#settings, .sheet, nav, #editorHeader, #topActions, #catalogPanel,
-#itemBar, #colorTray, #buildNotice, #walkTop, .modalCard, #fatal {
+#walkTop, #fatal {
   background: #fffcf6;
   border-radius: 20px;
   box-shadow: var(--shadow);
 }
-
-#settings, .sheet {
-  width: min(38vw, 380px);
-  min-width: min(264px, 54vw);
-  margin: var(--top) var(--right) var(--bottom) 0;
-  align-self: center;
-  max-height: calc(100% - var(--top) - var(--bottom));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-#fields, .sheetBody { padding: 20px; display: grid; gap: 14px; overflow: auto; }
 
 header, nav, footer, .surface, .inlineGroup, .rowBetween {
   display: flex;
@@ -102,132 +98,29 @@ header, nav, footer, .surface, .inlineGroup, .rowBetween {
 #editor, #walkHud { position: fixed; inset: 0; pointer-events: none; }
 #editor > *, #walkHud > * { pointer-events: auto; }
 
-#editorHeader {
-  position: fixed;
-  top: var(--top);
-  left: var(--left);
-  max-width: 34vw;
-  padding: 6px 12px 6px 6px;
-}
-#editorHeader div { flex: 1; min-width: 0; }
-#title { font-size: 1.05rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-
-#topActions {
-  position: fixed;
-  top: var(--top);
-  right: var(--right);
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  max-width: 62vw;
-  overflow-x: auto;
-}
-
-#catalogPanel {
-  position: fixed;
-  top: calc(var(--top) + 66px);
-  left: var(--left);
-  bottom: calc(var(--bottom) + 66px);
-  width: 280px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: hidden;
-}
-#itemSelect { width: auto; max-width: 155px; font-size: 0.875rem; padding: 4px 8px; }
-.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0; }
-.tabs button { white-space: nowrap; padding: 6px 10px; font-size: 0.85rem; }
-.catalogGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-.catalogGrid button { font-size: 0.85rem; padding: 8px; text-align: left; }
-
 .swatchList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .swatchBtn { display: flex; align-items: center; gap: 8px; justify-content: flex-start; font-size: 0.875rem; }
 .swatchDot { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #282f2b40; flex-shrink: 0; }
 
-#buildNotice {
-  position: fixed;
-  top: calc(var(--top) + 66px);
-  right: var(--right);
-  padding: 8px 14px;
-  font-weight: 600;
-  max-width: 360px;
-}
-#buildNotice[data-error="true"] { background: #94382c; color: white; }
-
-#itemBar {
-  position: fixed;
-  bottom: var(--bottom);
-  left: var(--left);
-  right: calc(var(--right) + 210px);
-  display: flex;
-  gap: 8px;
-  padding: 6px;
-  overflow-x: auto;
-  align-items: center;
-}
-#colorTray {
-  position: fixed;
-  bottom: calc(var(--bottom) + 66px);
-  left: var(--left);
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  max-width: 80vw;
-  overflow-x: auto;
-}
-.colorDotBtn { width: 48px; height: 48px; padding: 0; border: 2px solid #fffcf6; border-radius: 12px; }
-
-nav { position: fixed; bottom: var(--bottom); right: var(--right); padding: 6px; }
-#in, #out { font-size: 1.25rem; }
-
-.modalBackdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(40, 47, 43, 0.48);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  z-index: 20;
-}
-.modalCard { width: min(420px, 92vw); max-height: 90dvh; padding: 16px; display: grid; gap: 10px; overflow: auto; }
 #photoPreview { width: 100%; max-height: 44dvh; object-fit: contain; border-radius: 12px; background: #f4efe6; }
 
 .surface { align-items: end; }
-footer { padding: 12px; border-top: 1px solid #e9dfce; }
 #saveError, #charError, #photoError, #fatal { color: #94382c; }
 #fatal { position: fixed; inset: 20%; padding: 24px; }
 
-@media (min-width: 1024px) and (min-height: 481px) {
-  #catalogPanel { width: 320px; }
+@media (max-height: 480px), (max-width: 720px) {
+  h1 { font-size: 1.15rem; }
 }
 
-@media (max-height: 480px), (max-width: 720px) {
-  #fields, .sheetBody { padding: 12px 14px; gap: 10px; }
-  h1 { font-size: 1.15rem; }
-  #editorHeader, #topActions, nav, #itemBar { padding: 4px; border-radius: 14px; }
-  #catalogPanel {
-    top: calc(var(--top) + 58px);
-    bottom: calc(var(--bottom) + 58px);
-    width: min(260px, 52vw);
-    padding: 8px;
-  }
-  .catalogGrid { display: flex; overflow-x: auto; gap: 6px; }
-  .catalogGrid button { flex-shrink: 0; }
-  footer { padding: 8px; }
+[data-motion="reduce"] *,
+[data-motion="reduce"] *::before,
+[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (orientation: portrait) {
   main { flex-direction: column; }
   canvas { min-height: 0; width: 100%; }
-  #settings, .sheet { width: 94%; max-height: 64%; margin: 0 auto var(--bottom); }
   header { flex-wrap: wrap; }
-  #editorHeader { max-width: 46vw; }
-  #itemBar { right: var(--right); bottom: calc(var(--bottom) + 60px); }
 }

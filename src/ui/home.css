@@ -1,13 +1,32 @@
+/* Cozy Room Builder — Modern Asymmetric Title Screen (1-2-3 Visual Hierarchy) */
+
 #gallery {
-  --home-pine: #1b3329;
-  --home-oat: #fff4df;
-  --home-apricot: #f2bb84;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--home-pine);
+  --home-pine-deep: #13221c;
+  --home-pine: #1e352b;
+  --home-glass: rgba(18, 32, 26, 0.72);
+  --home-glass-hover: rgba(28, 48, 39, 0.88);
+  --home-line: rgba(255, 246, 229, 0.16);
+  --home-line-bright: rgba(255, 246, 229, 0.32);
+  --home-oat: #fff6e5;
+  --home-muted: rgba(247, 238, 220, 0.78);
+  --home-apricot: #f4be84;
+  --home-apricot-bright: #ffd9a8;
+  --home-apricot-ink: #1a2d24;
+  --home-mint: #bad49d;
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: transparent;
   color: var(--home-oat);
+}
+
+main:has(#gallery:not([hidden])) > canvas {
+  cursor: grab;
+}
+
+main:has(#gallery:not([hidden])) > canvas:active {
+  cursor: grabbing;
 }
 
 .home-stage {
@@ -15,123 +34,307 @@
   isolation: isolate;
   overflow: hidden;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  justify-items: center;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
-  padding: var(--top) var(--right) var(--bottom) var(--left);
-}
-
-.home-scene,
-.home-stage::after,
-.home-fireflies {
-  position: absolute;
-  inset: 0;
+  padding: calc(var(--top) + 6px) calc(var(--right) + 12px) calc(var(--bottom) + 12px) calc(var(--left) + 12px);
   pointer-events: none;
 }
 
-.home-scene {
-  z-index: -3;
-  background: var(--home-pine) url('../assets/home-menu.jpg') center center / cover no-repeat;
-  animation: home-camera 4.8s ease-out both;
-}
-
+/* Soft edge scrim only on the left so the 3D diorama stays bright, crisp & clickable */
 .home-stage::after {
   content: '';
-  z-index: -2;
-  background: linear-gradient(180deg, #10292118 0%, transparent 48%, #14261828 67%, #0e221be6 100%);
-}
-
-.home-fireflies { z-index: -1; }
-
-.home-fireflies i {
   position: absolute;
-  width: 4px;
-  height: 4px;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(92deg, rgba(16, 26, 22, 0.44) 0%, rgba(16, 26, 22, 0.14) 32%, transparent 56%);
+}
+
+/* Enable clicks only on actual UI elements — rest of screen orbits/clicks the 3D diorama! */
+.home-topbar,
+.home-hero,
+#roomsDialog {
+  pointer-events: auto;
+}
+
+.home-topbar {
+  pointer-events: none;
+}
+
+.home-topbar > * {
+  pointer-events: auto;
+}
+
+.home-3d-hint {
+  position: fixed;
+  right: calc(var(--right) + 12px);
+  bottom: calc(var(--bottom) + 10px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(18, 32, 26, 0.62);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  color: rgba(255, 246, 229, 0.84);
+  font-size: 0.72rem;
+  font-weight: 560;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Tier 3: Quiet Top Chrome (Status left, Utility pill right) */
+.home-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.home-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-status p {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  color: rgba(255, 246, 229, 0.84);
+  font-size: 0.76rem;
+  font-weight: 560;
+  text-shadow: 0 1px 6px rgba(6, 14, 11, 0.55);
+  overflow-wrap: anywhere;
+}
+
+.home-status #connection {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--home-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--home-line);
+}
+
+.home-status #connection::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 7px;
   border-radius: 50%;
-  background: #fff2a8;
-  box-shadow: 0 0 9px 2px #ffc86ea8;
-  opacity: 0;
-  animation: home-firefly 4.7s ease-in-out both;
+  background: var(--home-mint);
+  box-shadow: 0 0 8px rgba(186, 212, 157, 0.7);
 }
 
-.home-fireflies i:nth-child(1) { left: 21%; top: 68%; animation-delay: -0.4s; }
-.home-fireflies i:nth-child(2) { left: 32%; top: 55%; animation-delay: -1.9s; }
-.home-fireflies i:nth-child(3) { left: 66%; top: 68%; animation-delay: -1.2s; }
-.home-fireflies i:nth-child(4) { left: 84%; top: 58%; animation-delay: -2.4s; }
-
-@keyframes home-camera {
-  from { transform: scale(1.045) translateY(0.4%); }
-  to { transform: scale(1); }
+.home-status #connection[data-offline]::before {
+  background: var(--home-apricot);
+  box-shadow: none;
 }
 
-@keyframes home-firefly {
-  from { opacity: 0; }
-  25%, 68% { opacity: 0.85; }
-  49% { opacity: 0.36; }
-  to { transform: translate(16px, -32px); opacity: 0; }
+.home-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--home-glass);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+  border: 1px solid var(--home-line);
+  box-shadow: 0 8px 24px rgba(6, 14, 11, 0.22);
+}
+
+.home-tools button {
+  min-height: 34px;
+  min-width: auto;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 246, 229, 0.86);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.home-tools button:hover {
+  background: rgba(255, 246, 229, 0.14);
+  color: var(--home-oat);
+}
+
+/* Tier 1 & 2: Left-Aligned Hero Title + Vertical Menu Rail */
+.home-hero {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(22px, 3.6dvh, 36px);
+  width: min(100%, 340px);
+  margin-inline-start: clamp(8px, 4.2vw, 68px);
+  padding-bottom: clamp(8px, 4dvh, 42px);
 }
 
 #homeTitle {
-  align-self: start;
-  margin-top: clamp(8px, 5.6dvh, 66px);
-  text-align: center;
+  margin: 0;
   color: var(--home-oat);
-  font: 700 clamp(2.5rem, min(8.8vw, 12.3dvh), 8rem)/0.89 Georgia, 'Noto Serif', serif;
-  letter-spacing: -0.06em;
-  text-shadow: 0 3px #12291f, 0 7px 20px #071c1db8;
+  font: 600 clamp(2.8rem, min(5.8vw, 9.2dvh), 4.8rem)/0.95 Georgia, 'Noto Serif', serif;
+  letter-spacing: -0.03em;
+  text-shadow: 0 6px 28px rgba(6, 14, 11, 0.52);
 }
 
 #homeTitle em {
   display: block;
+  margin-top: 0.04em;
   color: var(--home-apricot);
-  font-size: 0.81em;
-  line-height: 1.03;
+  font-style: italic;
   font-weight: 500;
-  letter-spacing: -0.065em;
+  font-size: 0.82em;
+  letter-spacing: -0.025em;
 }
 
+/* Vertical menu stack with unmistakable 1-2-3 weight hierarchy */
 .home-launcher {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(8px, 1.4vw, 18px);
-  width: min(100%, 45rem);
-  margin-bottom: clamp(8px, 3dvh, 36px);
+  width: 100%;
+  max-width: 276px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
 #gallery .home-tile {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: clamp(68px, 13dvh, 124px);
-  padding: 8px 4px;
-  color: #253b30;
-  background: linear-gradient(160deg, #fff9ec, #e9dfca);
-  border: 2px solid #fff5de;
-  border-radius: clamp(12px, 1.7vw, 19px);
-  box-shadow: 0 4px #86765a, 0 8px 16px #081a13a8;
-  font-size: clamp(0.82rem, 2vw, 1.05rem);
-  font-weight: 750;
-  line-height: 1.18;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1px solid var(--home-line);
+  background: var(--home-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  color: var(--home-oat);
+  font-size: 0.92rem;
+  font-weight: 620;
+  letter-spacing: -0.005em;
+  text-align: left;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 229, 0.09),
+    0 8px 22px rgba(6, 14, 11, 0.22);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
+#gallery .home-tile:hover {
+  transform: translateX(5px);
+  background: var(--home-glass-hover);
+  border-color: var(--home-line-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 229, 0.14),
+    0 12px 28px rgba(6, 14, 11, 0.3);
+}
+
+#gallery .home-tile:active {
+  transform: translateX(2px) scale(0.99);
+}
+
+/* Primary CTA: Warm luminous Apricot pill — clear #1 action */
 #gallery .home-tile-primary {
-  background: linear-gradient(160deg, #ffe0a8, #efa573);
-  border-color: #ffe4b6;
-  box-shadow: 0 4px #a86b43, 0 8px 16px #081a13a8;
+  min-height: 54px;
+  margin-bottom: 4px;
+  padding-inline: 20px;
+  border: 1px solid rgba(255, 236, 206, 0.65);
+  background: linear-gradient(155deg, #ffe0b0 0%, #f1b379 100%);
+  color: var(--home-apricot-ink);
+  font-size: 0.98rem;
+  font-weight: 760;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 28px rgba(241, 179, 121, 0.28),
+    0 4px 12px rgba(6, 14, 11, 0.26);
 }
 
-#gallery .home-tile:active { transform: translateY(2px); }
+#gallery .home-tile-primary:hover {
+  background: linear-gradient(155deg, #ffe9c4 0%, #f5bf8a 100%);
+  border-color: #fff2db;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 14px 32px rgba(241, 179, 121, 0.36),
+    0 6px 14px rgba(6, 14, 11, 0.28);
+}
 
+#gallery .home-tile-primary .home-icon {
+  color: var(--home-apricot-ink);
+}
+
+/* Subtle right chevron hint on hover */
+#gallery .home-tile::after {
+  content: '→';
+  margin-inline-start: auto;
+  font-size: 0.95rem;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 150ms ease, transform 160ms ease;
+}
+
+#gallery .home-tile-primary::after {
+  opacity: 0.65;
+  transform: translateX(0);
+}
+
+#gallery .home-tile:hover::after {
+  opacity: 0.85;
+  transform: translateX(0);
+}
+
+/* Subtle soft-mint live dot on Join a friend */
+#gallery .home-tile-coop::before {
+  content: '';
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--home-mint);
+  box-shadow: 0 0 8px rgba(186, 212, 157, 0.75);
+  transform: translateY(-50%);
+  transition: opacity 140ms ease;
+}
+
+#gallery .home-tile-coop:hover::before {
+  opacity: 0;
+}
+
+/* Soft apricot keyboard focus ring (replaces default browser outline) */
+#gallery button:focus-visible {
+  outline: 2.5px solid var(--home-apricot);
+  outline-offset: 2px;
+}
+
+/* Clean crisp outline icons */
 .home-icon {
   position: relative;
   display: block;
-  width: clamp(21px, 3.4vw, 34px);
-  aspect-ratio: 1;
-  color: #375749;
+  width: 19px;
+  height: 19px;
+  color: rgba(255, 246, 229, 0.88);
+  flex-shrink: 0;
 }
 
 .home-icon::before,
@@ -142,147 +345,348 @@
 }
 
 .rooms-icon::before {
-  inset: 24% 7% 11% 7%;
+  inset: 22% 8% 10% 8%;
   border: 2px solid currentColor;
-  border-radius: 25%;
+  border-radius: 22%;
 }
 
 .rooms-icon::after {
-  inset: 9% 20% 69% 20%;
+  inset: 8% 22% 68% 22%;
   border-top: 2px solid currentColor;
   border-radius: 6px;
 }
 
-.new-icon::before { inset: 44% 12%; background: currentColor; border-radius: 4px; }
-.new-icon::after { inset: 12% 44%; background: currentColor; border-radius: 4px; }
+.new-icon::before { inset: 43% 14%; background: currentColor; border-radius: 3px; }
+.new-icon::after { inset: 14% 43%; background: currentColor; border-radius: 3px; }
 
 .character-icon::before {
-  inset: 8% 31% 53%;
+  inset: 8% 30% 52%;
   border: 2px solid currentColor;
   border-radius: 50%;
 }
 
 .character-icon::after {
-  inset: 53% 14% 8%;
+  inset: 52% 14% 8%;
   border: 2px solid currentColor;
-  border-radius: 50% 50% 20% 20%;
+  border-radius: 50% 50% 22% 22%;
 }
 
 .join-icon { transform: rotate(-35deg); }
 .join-icon::before,
 .join-icon::after {
-  top: 29%;
-  width: 51%;
-  height: 42%;
+  top: 28%;
+  width: 50%;
+  height: 44%;
   border: 2px solid currentColor;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 .join-icon::before { left: 2%; }
 .join-icon::after { right: 2%; }
 
-.home-utility,
-.home-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.home-utility { justify-self: stretch; justify-content: space-between; }
-.home-status { min-width: 0; }
-.home-status p { color: #f5eddb; font-size: 0.82rem; overflow-wrap: anywhere; }
-.home-utility #connection::before {
-  content: '';
-  display: inline-block;
-  width: 0.47rem;
-  aspect-ratio: 1;
-  margin-inline-end: 7px;
-  border-radius: 100%;
-  background: #bad49d;
-}
-.home-utility #connection[data-offline]::before { background: #f2bb84; }
-
-.home-tools button {
-  color: #fff4df;
-  border: 1px solid #ccbf9b75;
-  background: #203a2bee;
-  padding-inline: 12px;
-  font-size: 0.82rem;
-}
-
+/* Rooms Library Dialog — Modern Cozy Save-Slot Gallery */
 #roomsDialog {
   position: fixed;
   inset: 0;
-  width: min(46rem, calc(100% - var(--left) - var(--right)));
-  max-height: calc(100dvh - var(--top) - var(--bottom));
+  width: min(56rem, calc(100% - var(--left) - var(--right)));
+  max-height: min(84dvh, calc(100dvh - var(--top) - var(--bottom)));
   margin: auto;
-  padding: clamp(12px, 2.8vw, 25px);
-  overflow: auto;
-  color: #263b32;
-  background: #fff9ee;
-  border: 1px solid #bca885;
-  border-radius: 18px;
-  box-shadow: 0 15px 50px #14271c9e;
+  padding: 0;
+  overflow: hidden;
+  color: #fff6e5;
+  background: rgba(18, 31, 26, 0.9);
+  -webkit-backdrop-filter: blur(22px) saturate(1.18);
+  backdrop-filter: blur(22px) saturate(1.18);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  border-radius: 22px;
+  box-shadow: 0 28px 70px rgba(6, 14, 11, 0.56);
 }
 
-#roomsDialog::backdrop { background: #101f17b8; }
+#roomsDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#roomsDialog::backdrop {
+  background: rgba(10, 18, 15, 0.56);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 
 .home-library-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid rgba(255, 246, 229, 0.1);
+  flex-shrink: 0;
 }
 
-#roomsTitle { font: 600 clamp(1.5rem, 3.3vw, 2.3rem)/1.1 Georgia, 'Noto Serif', serif; }
-#roomsDialog #notice:not(:empty) { margin-top: 8px; padding: 8px 0; }
+.home-library-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+#roomsTitle {
+  margin: 0;
+  font: 600 clamp(1.35rem, 2.4vw, 1.75rem)/1.1 Georgia, 'Noto Serif', serif;
+  letter-spacing: -0.02em;
+  color: #fff6e5;
+}
+
+.home-library-count:empty {
+  display: none;
+}
+
+.home-library-count {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 246, 229, 0.1);
+  border: 1px solid rgba(255, 246, 229, 0.12);
+  color: rgba(255, 246, 229, 0.74);
+  font-size: 0.72rem;
+  font-weight: 620;
+  white-space: nowrap;
+}
+
+#closeRooms {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  background: rgba(255, 246, 229, 0.08);
+  color: #fff6e5;
+  font-size: 0.9rem;
+  font-weight: 700;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+#closeRooms:hover {
+  background: rgba(255, 246, 229, 0.18);
+}
+
+#roomsDialog #notice:not(:empty) {
+  margin: 12px 22px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 246, 229, 0.07);
+  border: 1px solid rgba(255, 246, 229, 0.1);
+  color: rgba(255, 246, 229, 0.84);
+  font-size: 0.82rem;
+}
 
 #cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr));
-  gap: 12px;
-  padding-top: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 246, 229, 0.24) transparent;
 }
 
 #cards:empty { display: none; }
 
 .home-room-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 8px;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 8px;
-  background: #fffdf7;
-  border: 1px solid #ded7c9;
+  overflow: hidden;
+  background: rgba(255, 246, 229, 0.06);
+  border: 1px solid rgba(255, 246, 229, 0.12);
   border-radius: 16px;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
-.home-room-card img {
+.home-room-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 246, 229, 0.095);
+  border-color: rgba(255, 246, 229, 0.26);
+  box-shadow: 0 12px 28px rgba(6, 14, 11, 0.32);
+}
+
+.home-room-card.is-latest {
+  border-color: rgba(244, 190, 132, 0.45);
+  background: linear-gradient(180deg, rgba(244, 190, 132, 0.1) 0%, rgba(255, 246, 229, 0.06) 100%);
+}
+
+.home-room-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #23372f;
+  cursor: pointer;
+}
+
+.home-room-media img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 240ms ease;
+}
+
+.home-room-card:hover .home-room-media img {
+  transform: scale(1.03);
+}
+
+.home-room-badges {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.room-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(16, 28, 23, 0.76);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  color: #fff6e5;
+  font-size: 0.65rem;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+}
+
+.room-badge-latest {
+  background: #f4be84;
+  border-color: rgba(255, 246, 229, 0.4);
+  color: #1b2f26;
+}
+
+.room-badge-warn {
+  background: rgba(168, 68, 52, 0.9);
+  color: #fff;
+}
+
+.home-room-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px 13px;
+}
+
+.home-room-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.home-room-info h3 {
+  margin: 0 0 3px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #fff6e5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-room-info p {
+  margin: 0;
+  font-size: 0.72rem;
+  color: rgba(255, 246, 229, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-resume-btn {
+  flex-shrink: 0;
+  min-height: 36px;
+  min-width: auto;
+  padding: 0 14px;
   border-radius: 10px;
-  background-color: #eee7da;
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  background: rgba(255, 246, 229, 0.1);
+  color: #fff6e5;
+  font-size: 0.78rem;
+  font-weight: 680;
+  transition: background-color 140ms ease, transform 120ms ease;
 }
 
-.home-room-info { padding: 2px 4px; }
-.home-room-info h3 { margin: 0 0 3px; overflow-wrap: anywhere; font-size: 1.05rem; }
-
-@media (max-width: 540px) and (orientation: portrait) {
-  .home-scene { background-position: center; }
-  #homeTitle { margin-top: min(10dvh, 82px); font-size: clamp(2.25rem, 11vw, 4.3rem); }
-  .home-launcher { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-utility { justify-content: center; }
-  .home-tools { justify-content: center; }
+.home-resume-btn:hover {
+  background: rgba(255, 246, 229, 0.2);
 }
 
-@media (max-height: 310px) and (orientation: landscape) {
-  #homeTitle { margin-top: 0; font-size: clamp(1.6rem, 11dvh, 3rem); }
-  #gallery .home-tile { min-height: 54px; gap: 4px; }
+.home-resume-btn.primary {
+  border-color: rgba(255, 236, 206, 0.55);
+  background: linear-gradient(155deg, #ffe0b0 0%, #f1b379 100%);
+  color: #1a2d24;
+  font-weight: 760;
+}
+
+.home-resume-btn.primary:hover {
+  background: linear-gradient(155deg, #ffe8c2 0%, #f5bf8a 100%);
+}
+
+/* Portrait Mobile — centered editorial stack below the 3D diorama */
+@media (max-width: 680px) and (orientation: portrait) {
+  .home-stage::after {
+    background:
+      linear-gradient(180deg, transparent 52%, rgba(14, 24, 20, 0.72) 100%);
+  }
+  .home-3d-hint {
+    display: none;
+  }
+  .home-topbar {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .home-hero {
+    align-self: end;
+    align-items: center;
+    text-align: center;
+    margin-inline: auto;
+    width: 100%;
+    max-width: 320px;
+    gap: 18px;
+    padding-bottom: 8px;
+  }
+  #homeTitle {
+    font-size: clamp(2.35rem, 11vw, 3.4rem);
+  }
+  .home-launcher {
+    max-width: 300px;
+  }
+  #gallery .home-tile:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Short Landscape Phones */
+@media (max-height: 460px) and (orientation: landscape) {
+  .home-stage { padding: calc(var(--top) + 2px) calc(var(--right) + 8px) calc(var(--bottom) + 4px) calc(var(--left) + 8px); }
+  .home-hero {
+    gap: 12px;
+    margin-inline-start: 14px;
+    padding-bottom: 2px;
+  }
+  #homeTitle { font-size: clamp(1.9rem, 10dvh, 2.8rem); }
+  .home-launcher { gap: 6px; max-width: 248px; }
+  #gallery .home-tile { min-height: 40px; padding: 0 14px; font-size: 0.84rem; }
+  #gallery .home-tile-primary { min-height: 44px; margin-bottom: 2px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .home-scene,
   .home-fireflies i { animation: none; }
+  #gallery .home-tile,
+  #gallery .home-tile::after,
+  .home-tools button { transition: none; }
 }

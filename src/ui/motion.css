@@ -1,0 +1,175 @@
+/* Cozy Room Builder — Screen & Dialog Motion Choreography */
+
+@keyframes cozy-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cozy-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cozy-pop-center-x {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes cozy-slide-down {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cozy-slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cozy-slide-left {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes cozy-slide-right {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* --- Screen Entrances --- */
+#welcome:not([hidden]) .auth-screen:not([hidden]) {
+  animation: cozy-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#gallery:not([hidden]) .home-topbar {
+  animation: cozy-slide-down 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#gallery:not([hidden]) #homeTitle {
+  animation: cozy-slide-up 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#gallery:not([hidden]) .home-launcher .home-tile {
+  animation: cozy-slide-left 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#gallery:not([hidden]) .home-launcher .home-tile:nth-child(2) { animation-delay: 40ms; }
+#gallery:not([hidden]) .home-launcher .home-tile:nth-child(3) { animation-delay: 80ms; }
+#gallery:not([hidden]) .home-launcher .home-tile:nth-child(4) { animation-delay: 120ms; }
+
+#characterPanel:not([hidden]) {
+  animation: cozy-slide-right 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+main:has(#characterPanel:not([hidden])) #characterStageUi {
+  animation: cozy-fade 240ms ease-out both;
+}
+
+#editor:not([hidden]) #editorHeader,
+#editor:not([hidden]) #topActions,
+#editor:not([hidden]) #compass {
+  animation: cozy-slide-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#editor:not([hidden]) #moodBar,
+#editor:not([hidden]) nav {
+  animation: cozy-slide-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#walkHud:not([hidden]) #walkTop {
+  animation: cozy-slide-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#walkHud:not([hidden]) #walkMovePad,
+#walkHud:not([hidden]) #walkRightPad {
+  animation: cozy-slide-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#photoHud:not([hidden]) > * {
+  animation: cozy-fade 200ms ease-out both;
+}
+
+/* --- Modal & Dialog Entrances --- */
+.modalBackdrop:not([hidden]),
+.options-backdrop:not([hidden]),
+.space-picker-backdrop:not([hidden]),
+#joinDialog:not([hidden]) {
+  animation: cozy-fade 180ms ease-out both;
+}
+
+.modalBackdrop:not([hidden]) .modalCard,
+.options-backdrop:not([hidden]) .options-shell,
+.space-picker-backdrop:not([hidden]) .space-picker-card,
+#joinDialog:not([hidden]) .join-card,
+#roomsDialog[open] {
+  animation: cozy-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#roomsDialog[open]::backdrop {
+  animation: cozy-fade 180ms ease-out both;
+}
+
+#roomsDialog[open] .home-room-card {
+  animation: cozy-slide-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#roomsDialog[open] .home-room-card:nth-child(2) { animation-delay: 35ms; }
+#roomsDialog[open] .home-room-card:nth-child(3) { animation-delay: 70ms; }
+#roomsDialog[open] .home-room-card:nth-child(4) { animation-delay: 105ms; }
+#roomsDialog[open] .home-room-card:nth-child(5) { animation-delay: 140ms; }
+#roomsDialog[open] .home-room-card:nth-child(6) { animation-delay: 175ms; }
+
+/* --- Editor Pop-ups, Drawers & Floating Toolbars --- */
+#settings:not([hidden]) {
+  animation: cozy-slide-right 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#catalogPanel:not([hidden]) {
+  animation: cozy-fade 220ms ease-out both;
+}
+
+#floorPicker:not([hidden]),
+#atmospherePicker:not([hidden]) {
+  animation: cozy-slide-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#floorQuickMenu:not([hidden]),
+#stairEditor[open],
+#colorTray:not([hidden]) {
+  animation: cozy-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#itemBar:not([hidden]),
+#atmosphereBar:not([hidden]),
+#buildNotice:not([hidden]) {
+  animation: cozy-pop-center-x 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (orientation: portrait) {
+  #characterPanel:not([hidden]),
+  #settings:not([hidden]) {
+    animation: cozy-slide-up 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* Respect both OS reduced motion and in-app Settings -> Interface -> Motion: Reduced */
+@media (prefers-reduced-motion: reduce) {
+  #welcome *,
+  #gallery *,
+  #characterPanel,
+  #characterStageUi,
+  #editor *,
+  #walkHud *,
+  #photoHud *,
+  .modalBackdrop,
+  .modalCard,
+  .options-backdrop,
+  .options-shell,
+  .space-picker-backdrop,
+  .space-picker-card,
+  #joinDialog,
+  .join-card,
+  #roomsDialog,
+  #roomsDialog *,
+  #settings,
+  #stairEditor {
+    animation: none !important;
+  }
+}

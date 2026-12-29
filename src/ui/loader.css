@@ -1,0 +1,129 @@
+/* Cozy Room Builder — Startup Loading Screen */
+
+#appLoader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 38%, rgba(244, 190, 132, 0.14), transparent 70%),
+    radial-gradient(ellipse 80% 70% at 50% 44%, #243e33 0%, #15261f 62%, #0d1914 100%);
+  color: #fff6e5;
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#appLoader.is-done {
+  opacity: 0;
+  transform: scale(1.025);
+  pointer-events: none;
+}
+
+.loader-inner {
+  width: min(340px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.loader-emblem {
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: rgba(255, 246, 229, 0.06);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  box-shadow: 0 12px 32px rgba(6, 14, 11, 0.38);
+  animation: loader-float 2.4s ease-in-out infinite;
+}
+
+.loader-emblem svg {
+  width: 48px;
+  height: 48px;
+}
+
+.loader-win {
+  animation: loader-glow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes loader-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes loader-glow {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+
+.loader-brand {
+  font: 600 2rem/1 Georgia, 'Noto Serif', serif;
+  letter-spacing: -0.03em;
+  color: #fff6e5;
+  text-shadow: 0 4px 20px rgba(6, 14, 11, 0.45);
+}
+
+.loader-brand em {
+  color: #f4be84;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.loader-bar-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.loader-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 246, 229, 0.12);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(6, 14, 11, 0.35);
+}
+
+.loader-bar-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e8a567 0%, #ffd9a8 65%, #fff0d1 100%);
+  box-shadow: 0 0 12px rgba(244, 190, 132, 0.55);
+  transition: width 160ms ease-out;
+}
+
+.loader-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: rgba(255, 246, 229, 0.76);
+}
+
+.loader-meta strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  color: #ffe2b3;
+}
+
+.loader-tip {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  color: rgba(255, 246, 229, 0.5);
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-emblem,
+  .loader-win {
+    animation: none;
+  }
+}
