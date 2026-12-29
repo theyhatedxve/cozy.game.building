@@ -2,6 +2,7 @@ import { getCatalogItem, type CatalogId } from '../furniture/catalog';
 import { loadRoomPhotos } from '../local/media';
 import { getRoomMeta } from '../local/rooms';
 import type { showRoom } from '../scene/view';
+import { backyardCenter, backyardPlan } from '../state/backyard';
 import { createHistory } from '../state/history';
 import {
   availableSupports, canDeleteItem, createDraftItem,
@@ -110,6 +111,13 @@ export function buildEditor(
       releaseEditClaim();
       const draft = createDraftItem(type, view.visibleWall());
       const def = getCatalogItem(type)!;
+      if (def.isGardenPot) {
+        const yard = backyardPlan(room);
+        if (yard) {
+          const [yx, yz] = backyardCenter(yard);
+          draft.position = [Math.round(yx * 4) / 4, 0, Math.round(yz * 4) / 4];
+        }
+      }
       if (selectedId && def.supports.includes('surface')) {
         const parent = room.items.find(i => i.id === selectedId);
         const surf = parent ? getCatalogItem(parent.type)?.surfaces?.[0] : undefined;

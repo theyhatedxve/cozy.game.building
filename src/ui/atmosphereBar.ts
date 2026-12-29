@@ -1,3 +1,6 @@
+import {
+  defaultBackyard, type BackyardFence, type BackyardGround, type BackyardSize,
+} from '../state/backyard';
 import { backgrounds, defaultBackgroundColor, type Room, type RoomBackground, type UpperFloorLayout, type WallIndex } from '../state/room';
 import { hasUpperFloor, upperFloorLayout } from '../state/roomFloors';
 import { AMBIENCES, getAmbience, setAmbience, type AmbienceId } from './ambience';
@@ -14,6 +17,7 @@ const ATMO_ICONS = {
   moon: `<svg ${S}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
   sound: `<svg ${S}><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
   floors: `<svg ${S}><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5"/></svg>`,
+  backyard: `<svg ${S}><path d="M12 22v-9"/><path d="M12 13C12 8 8 5 4 5c0 4 3 8 8 8z"/><path d="M12 15c0-4 3-7 7-7 0 4-3 7-7 7z"/><path d="M3 22h18"/></svg>`,
 };
 
 const BG_SWATCHES = [
@@ -46,7 +50,7 @@ const LIGHTING_CYCLE: readonly Room['lighting'][] = ['day', 'sunset', 'night'];
 
 export function createAtmosphereBar(options: {
   getRoom(): Room | null;
-  onApply(patch: Partial<Pick<Room, 'background' | 'backgroundColor' | 'lighting' | 'upperFloor'>>, label: string): void;
+  onApply(patch: Partial<Pick<Room, 'background' | 'backgroundColor' | 'lighting' | 'upperFloor' | 'backyard'>>, label: string): void;
 }) {
   const host = document.querySelector<HTMLElement>('#editor')!;
 
@@ -67,6 +71,15 @@ export function createAtmosphereBar(options: {
   sfDialog.addEventListener('pointerdown', e => e.stopPropagation());
   sfDialog.addEventListener('click', e => {
     if (e.target === sfDialog) sfDialog.close();
+  });
+
+  // Dedicated Backyard Design Customization Pop-up Dialog
+  const byDialog = document.createElement('dialog');
+  byDialog.id = 'backyardDialog';
+  byDialog.setAttribute('aria-label', 'Backyard design');
+  byDialog.addEventListener('pointerdown', e => e.stopPropagation());
+  byDialog.addEventListener('click', e => {
+    if (e.target === byDialog) byDialog.close();
   });
 
   picker.addEventListener('pointerdown', e => e.stopPropagation());
@@ -166,6 +179,118 @@ export function createAtmosphereBar(options: {
     if (!sfDialog.open) sfDialog.showModal();
   }
 
+  function renderBackyardDialog() {
+    const room = options.getRoom();
+    if (!room) return;
+    const cur = room.backyard ?? defaultBackyard();
+
+    byDialog.innerHTML = `
+      <div class="sf-card">
+        <header class="sf-head">
+          <div>
+            <span class="sf-eyebrow">OUTDOOR GARDEN</span>
+            <h2>Backyard design</h2>
+          </div>
+          <button type="button" class="sf-close" aria-label="Close backyard dialog">${UI_ICONS.close}</button>
+        </header>
+        <div class="sf-body">
+          <label class="sf-field">
+            <span>Backyard</span>
+            <select id="byEnabledSelect">
+              <option value="off">Off</option>
+              <option value="on">Enabled</option>
+            </select>
+          </label>
+          <div class="sf-balcony-fields" ${!cur.enabled ? 'hidden' : ''}>
+            <div class="by-row">
+              <label class="sf-field">
+                <span>Attached wall</span>
+                <select id="byWallSelect">
+                  <option value="0">Back</option>
+                  <option value="1">Left</option>
+                  <option value="2">Front</option>
+                  <option value="3">Right</option>
+                </select>
+              </label>
+              <label class="sf-field">
+                <span>Yard size</span>
+                <select id="bySizeSelect">
+                  <option value="compact">Compact</option>
+                  <option value="medium">Medium</option>
+                  <option value="large">Large</option>
+                </select>
+              </label>
+            </div>
+            <div class="by-row">
+              <label class="sf-field">
+                <span>Ground surface</span>
+                <select id="byGroundSelect">
+                  <option value="grass">Lush Grass</option>
+                  <option value="stone">Stone Patio</option>
+                  <option value="gravel">Warm Gravel</option>
+                  <option value="deck">Timber Deck</option>
+                </select>
+              </label>
+              <label class="sf-field">
+                <span>Fence style</span>
+                <select id="byFenceSelect">
+                  <option value="picket">Wood Picket</option>
+                  <option value="slat">Cedar Slats</option>
+                  <option value="hedge">Garden Hedge</option>
+                  <option value="stone">Low Stone</option>
+                  <option value="none">Open</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+        <footer class="sf-foot">
+          <button type="button" class="primary sf-done">Done</button>
+        </footer>
+      </div>
+    `;
+
+    const enabledSel = byDialog.querySelector<HTMLSelectElement>('#byEnabledSelect')!;
+    const wallSel = byDialog.querySelector<HTMLSelectElement>('#byWallSelect')!;
+    const sizeSel = byDialog.querySelector<HTMLSelectElement>('#bySizeSelect')!;
+    const groundSel = byDialog.querySelector<HTMLSelectElement>('#byGroundSelect')!;
+    const fenceSel = byDialog.querySelector<HTMLSelectElement>('#byFenceSelect')!;
+    const fieldsWrap = byDialog.querySelector<HTMLElement>('.sf-balcony-fields')!;
+
+    enabledSel.value = cur.enabled ? 'on' : 'off';
+    wallSel.value = String(cur.wall);
+    sizeSel.value = cur.size;
+    groundSel.value = cur.ground;
+    fenceSel.value = cur.fence;
+
+    function commitBackyard() {
+      const enabled = enabledSel.value === 'on';
+      fieldsWrap.hidden = !enabled;
+      options.onApply({
+        backyard: {
+          enabled,
+          wall: Number(wallSel.value) as WallIndex,
+          size: sizeSel.value as BackyardSize,
+          ground: groundSel.value as BackyardGround,
+          fence: fenceSel.value as BackyardFence,
+        },
+      }, 'Customize backyard');
+      syncDock();
+    }
+
+    for (const sel of [enabledSel, wallSel, sizeSel, groundSel, fenceSel]) {
+      sel.onchange = () => { playSfx('click'); commitBackyard(); };
+    }
+    byDialog.querySelector<HTMLButtonElement>('.sf-close')!.onclick = () => { playSfx('click'); byDialog.close(); };
+    byDialog.querySelector<HTMLButtonElement>('.sf-done')!.onclick = () => { playSfx('click'); byDialog.close(); };
+  }
+
+  function openBackyardDialog() {
+    close();
+    renderBackyardDialog();
+    if (!byDialog.open) byDialog.showModal();
+  }
+
   function makeDockBtn(id: string, title: string, svg: string, onClick: () => void, mode?: AtmoMode) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -202,9 +327,10 @@ export function createAtmosphereBar(options: {
     }),
     makeDockBtn('atmoSoundBtn', 'Ambient sound effects', ATMO_ICONS.sound, () => toggleMode('sound'), 'sound'),
     makeDockBtn('atmoUpperFloorBtn', 'Second floor customization', ATMO_ICONS.floors, () => openSecondFloorDialog()),
+    makeDockBtn('atmoBackyardBtn', 'Backyard design', ATMO_ICONS.backyard, () => openBackyardDialog()),
   );
 
-  host.append(bar, picker, sfDialog);
+  host.append(bar, picker, sfDialog, byDialog);
 
   function syncDock() {
     bar.querySelectorAll<HTMLButtonElement>('button[data-atmo-mode]').forEach(btn => {
@@ -219,6 +345,11 @@ export function createAtmosphereBar(options: {
     if (sfBtn) {
       sfBtn.setAttribute('aria-pressed', String(sfDialog.open));
       sfBtn.dataset.activeAudio = String(Boolean(room && hasUpperFloor(room)));
+    }
+    const byBtn = bar.querySelector<HTMLButtonElement>('#atmoBackyardBtn');
+    if (byBtn) {
+      byBtn.setAttribute('aria-pressed', String(byDialog.open));
+      byBtn.dataset.activeAudio = String(Boolean(room?.backyard?.enabled));
     }
   }
 

@@ -246,6 +246,7 @@ export const ITEM_ICONS: Record<CatalogId, string> = {
   terrarium: `<svg ${S}><rect x="8" y="6" width="16" height="20" rx="2" fill="#c7e6cf" stroke="#484d5e"/><path d="M8 22h16" stroke="#ad6943" stroke-width="3"/><path d="M16 21v-7M13 17l3-3 3 3" stroke="#497766"/></svg>`,
   yarn_ball: `<svg ${S}><circle cx="16" cy="16" r="8.5" fill="#d95454" stroke="#752222"/><path d="M10 12q6 4 12 0M10 20q6-4 12 0M16 24.5h9" stroke="#752222"/></svg>`,
   // Plants & Garden
+  garden_pot: `<svg ${S}><rect x="7" y="12" width="18" height="4" rx="1.5" fill="#c97856" stroke="#6b341e"/><path d="M9 16h14l-2 10H11L9 16z" fill="#b86848" stroke="#6b341e"/><path d="M10 12.5c2-2 10-2 12 0" fill="#6b462d" stroke="#4a2e1b"/></svg>`,
   bamboo_stalks: `<svg ${S}><path d="M12 27V6M19 27V8" stroke="#6ea858" stroke-width="3"/><path d="M10 14h4M10 21h4M17 16h4M17 22h4" stroke="#2d5928"/></svg>`,
   beehive: `<svg ${S}><ellipse cx="16" cy="18" rx="9" ry="8" fill="#d9a473" stroke="#7a4c25"/><path d="M8 15h16M8 21h16" stroke="#7a4c25"/><circle cx="12" cy="18" r="2" fill="#3a291e"/></svg>`,
   garden_bush: `<svg ${S}><circle cx="16" cy="18" r="9" fill="#6ea858" stroke="#2d5928"/><circle cx="11" cy="19" r="5" fill="#76a758"/><circle cx="21" cy="19" r="5" fill="#76a758"/></svg>`,

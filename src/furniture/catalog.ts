@@ -32,6 +32,7 @@ export interface CatalogItem {
   isRug?: boolean;
   isLamp?: boolean;
   isFrame?: boolean;
+  isGardenPot?: boolean;
   surfaces?: readonly SurfaceDef[];
   spots?: readonly SpotDef[];
 }
@@ -970,6 +971,11 @@ export const catalog = {
     width: 0.18, height: 0.18, depth: 0.18, supports: ['floor', 'surface'], defaultColor: '#d95454',
   },
   // ── Plants & Garden ───────────────────────────────────────────────────
+  garden_pot: {
+    id: 'garden_pot', label: 'Garden Pot', category: 'plants',
+    width: 0.72, height: 0.34, depth: 0.72, supports: ['floor'], defaultColor: '#b86848',
+    isGardenPot: true,
+  },
   bamboo_stalks: {
     id: 'bamboo_stalks', label: 'Bamboo Stalks', category: 'plants',
     width: 0.36, height: 1.48, depth: 0.36, supports: ['floor'], defaultColor: '#76a766',

@@ -1,3 +1,4 @@
+import { cloneBackyard, sameBackyard } from './backyard';
 import { sameDivisions } from './roomDivisions';
 import { defaultBackgroundColor, type Room, type RoomItem } from './room';
 import { hasUpperFloor, upperFloorLayout } from './roomFloors';
@@ -10,10 +11,12 @@ export interface HistoryEntry {
 }
 
 function cloneRoom(room: Room): Room {
+  const backyard = cloneBackyard(room.backyard);
   return {
     ...room,
     items: room.items.map(cloneItem),
     ...(room.upperItems ? { upperItems: room.upperItems.map(cloneItem) } : {}),
+    ...(backyard ? { backyard } : {}),
   };
 }
 
@@ -31,6 +34,7 @@ function sameItems(a: Room, b: Room): boolean {
     a.upperFloor?.balconyWall !== b.upperFloor?.balconyWall ||
     a.upperFloor?.balconyPosition !== b.upperFloor?.balconyPosition ||
     !sameStairSettings(a.stairs, b.stairs) ||
+    !sameBackyard(a.backyard, b.backyard) ||
     !samePlan(a.items, b.items) || !samePlan(a.upperItems ?? [], b.upperItems ?? [])) {
     return false;
   }
@@ -46,6 +50,8 @@ function samePlan(a: readonly RoomItem[], b: readonly RoomItem[]): boolean {
       left.photoId !== right.photoId || left.lampOn !== right.lampOn ||
       left.position[0] !== right.position[0] || left.position[1] !== right.position[1] ||
       left.position[2] !== right.position[2] || left.rotation[1] !== right.rotation[1] ||
+      (left.plantStage ?? 'empty') !== (right.plantStage ?? 'empty') ||
+      Boolean(left.plantWatered) !== Boolean(right.plantWatered) ||
       JSON.stringify(left.support) !== JSON.stringify(right.support)) {
       return false;
     }

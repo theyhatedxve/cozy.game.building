@@ -1,4 +1,6 @@
+import { backyardPlan } from '../state/backyard';
 import { balconyPlan } from '../state/balcony';
+import { addBackyard } from './backyard';
 import { addBalcony } from './balcony';
 import {
   BoxGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -20,6 +22,7 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
   const [width, depth] = dimensions;
   const layout = activeUpperLayout(room);
   const balcony = balconyPlan(room);
+  const backyard = backyardPlan(room, dimensions);
   const height = ROOM_HEIGHT;
   const model = new Group();
   const cube = new BoxGeometry();
@@ -294,6 +297,7 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
   } {
     const wins = wallWindows(room.items, wallIndex);
     if (balcony?.wall === wallIndex) wins.unshift(balcony.door);
+    if (backyard?.wall === wallIndex) wins.unshift(backyard.door);
     if (!wins.length) {
       return { faceGeom: new PlaneGeometry(length, wallHeight), bodyGeom: null };
     }
@@ -401,6 +405,12 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
       addBalcony(model, floorMesh, balcony, faceGeom, room.wallColor);
       for (const side of [-1, 1]) {
         const run = length / 2 - side * balcony.center - 0.47;
+        block(wall, trim, run, 0.14, 0.06).position.set(side * (length - run) / 2, 0.07, 0.03);
+      }
+    } else if (backyard?.wall === i) {
+      addBackyard(model, floorMesh, backyard, faceGeom, room.wallColor);
+      for (const side of [-1, 1]) {
+        const run = Math.max(0.05, length / 2 - 0.47);
         block(wall, trim, run, 0.14, 0.06).position.set(side * (length - run) / 2, 0.07, 0.03);
       }
     } else block(wall, trim, length, 0.14, 0.06).position.set(0, 0.07, 0.03);

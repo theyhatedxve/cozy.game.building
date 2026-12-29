@@ -849,6 +849,7 @@
 }
 
 #walkHud[data-pov-edit='true'] #walkMovePad,
+#walkHud[data-pov-edit='true'] #walkInventory,
 #walkHud[data-pov-edit='true'] #walkRightPad {
   opacity: 0.45;
   pointer-events: none;

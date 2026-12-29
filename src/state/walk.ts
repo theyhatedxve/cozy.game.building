@@ -1,3 +1,4 @@
+import { backyardPlan, backyardPlotAction } from './backyard';
 import { balconyPlan, onDeck } from './balcony';
 import { getCatalogItem, type SpotDef } from '../furniture/catalog';
 import { dividerBoxes, divisionLayout, doorDirection } from './divisionLayout';
@@ -43,7 +44,8 @@ interface FurniturePrompt {
 
 export type WalkPrompt =
   | FurniturePrompt
-  | { kind: 'door'; label: string; key: string; x: number; z: number; direction: number };
+  | { kind: 'door'; label: string; key: string; x: number; z: number; direction: number }
+  | { kind: 'plot'; label: string; itemId: string; action: 'plant' | 'water' | 'harvest'; x: number; z: number };
 
 // Jump is a visual pose. Ground movement still respects furniture, stairs and walls.
 export function stepRelative(room: Room, pose: ActivePose, vx: number, vy: number, distance: number) {
@@ -63,6 +65,7 @@ function outerWallBoxes(room: Room): WorldBox[] {
   const dims = planDimensions(room);
   const boxes: WorldBox[] = [];
   const balcony = balconyPlan(room);
+  const backyard = backyardPlan(room, dims);
   const halfThick = 0.09;
 
   for (let i = 0; i < 4; i++) {
@@ -71,7 +74,8 @@ function outerWallBoxes(room: Room): WorldBox[] {
     if (!plan) continue;
     const { length } = plan;
     const gaps: [number, number][] = [];
-    for (const item of balcony ? [balcony.door] : room.items) {
+    const wallItems = balcony ? [balcony.door] : (backyard ? [...room.items, backyard.door] : room.items);
+    for (const item of wallItems) {
       if (!isPassableOutsideDoor(item) || item.support.kind !== 'wall' || item.support.wall !== i) continue;
       const def = getCatalogItem(item.type);
       if (!def) continue;
@@ -183,6 +187,7 @@ export function sweepPlayer(room: Room, fromX: number, fromZ: number, dx: number
   const [width, depth] = planDimensions(room);
   const allowOutside = !activeUpperLayout(room);
   const balcony = balconyPlan(room);
+  const backyard = backyardPlan(room, [width, depth]);
   const obstacles = solidObstacles(room, allowOutside || !!balcony);
   const limitX = allowOutside ? width / 2 + OUTDOOR_MARGIN : width / 2 - PLAYER_RADIUS;
   const limitZ = allowOutside ? depth / 2 + OUTDOOR_MARGIN : depth / 2 - PLAYER_RADIUS;
@@ -203,6 +208,20 @@ export function sweepPlayer(room: Room, fromX: number, fromZ: number, dx: number
         const out = Math.min(end, (balcony.x - x) * balcony.sin + (balcony.z - z) * balcony.cos);
         x = balcony.x + along * balcony.cos - out * balcony.sin;
         z = balcony.z - along * balcony.sin - out * balcony.cos;
+      } else if (
+        backyard &&
+        backyard.settings.fence !== 'none' &&
+        (backyard.x - x) * backyard.sin + (backyard.z - z) * backyard.cos > 0 &&
+        Math.abs((x - backyard.x) * backyard.cos - (z - backyard.z) * backyard.sin) <= backyard.width / 2 + 0.5 &&
+        (backyard.x - x) * backyard.sin + (backyard.z - z) * backyard.cos <= backyard.edge + 0.5
+      ) {
+        const fencePad = backyard.settings.fence === 'hedge' ? 0.2 : 0.12;
+        const side = backyard.width / 2 - PLAYER_RADIUS - fencePad;
+        const end = backyard.edge - PLAYER_RADIUS - fencePad;
+        const along = Math.max(-side, Math.min(side, (x - backyard.x) * backyard.cos - (z - backyard.z) * backyard.sin));
+        const out = Math.min(end, (backyard.x - x) * backyard.sin + (backyard.z - z) * backyard.cos);
+        x = backyard.x + along * backyard.cos - out * backyard.sin;
+        z = backyard.z - along * backyard.sin - out * backyard.cos;
       } else if (!balcony || !onDeck(balcony, x, z, PLAYER_RADIUS)) {
         x = Math.max(-limitX, Math.min(limitX, x));
         z = Math.max(-limitZ, Math.min(limitZ, z));
@@ -221,7 +240,10 @@ export function canKeepWalkPlan(current: Room, next: Room, floor: RoomFloor, sta
     upperFloorLayout(current) !== upperFloorLayout(next) ||
     !sameStairSettings(current.stairs, next.stairs);
   const layoutChanged = stairsChanged || current.upperFloor?.balconyWall !== next.upperFloor?.balconyWall ||
-    current.upperFloor?.balconyPosition !== next.upperFloor?.balconyPosition || !sameDivisions(current.divisions, next.divisions) ||
+    current.upperFloor?.balconyPosition !== next.upperFloor?.balconyPosition ||
+    current.backyard?.enabled !== next.backyard?.enabled ||
+    current.backyard?.wall !== next.backyard?.wall ||
+    !sameDivisions(current.divisions, next.divisions) ||
     planDimensions(current).some((size, i) => size !== planDimensions(next)[i]);
   return !layoutChanged || isStandingClear(next, standing.x, standing.z);
 }
@@ -286,6 +308,23 @@ export function nearestWalkPrompt(
     if (!open || Math.abs(inside) > clearOfSwing) {
       return { kind: 'door', key, label: open ? 'Close balcony door' : 'Open balcony door',
         x: balcony.x, z: balcony.z, direction: inside >= 0 ? 1 : -1 };
+    }
+  }
+  const backyard = backyardPlan(room);
+  if (backyard && Math.hypot(pose.x - backyard.x, pose.z - backyard.z) <= 1.65) {
+    const key = 'item:' + backyard.door.id;
+    const open = doorDirection(key);
+    const inside = (pose.x - backyard.x) * backyard.sin + (pose.z - backyard.z) * backyard.cos;
+    const clearOfSwing = inside * open < 0 ? 1.12 : 0.49;
+    if (!open || Math.abs(inside) > clearOfSwing) {
+      return {
+        kind: 'door',
+        key,
+        label: open ? 'Close backyard door' : 'Open backyard door',
+        x: backyard.x,
+        z: backyard.z,
+        direction: inside >= 0 ? 1 : -1,
+      };
     }
   }
   // Interactive inside divider doors (Wood, Glass, Garage)
@@ -358,6 +397,24 @@ export function nearestWalkPrompt(
       if (dist <= REACH_DIST && (!best || dist < best.dist)) {
         const label = item.lampOn ? `Turn off ${def.label}` : `Turn on ${def.label}`;
         best = { dist, prompt: { kind: 'lamp', label, item } };
+      }
+    }
+
+    if (def.isGardenPot) {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= REACH_DIST && (!best || dist < best.dist)) {
+        const info = backyardPlotAction(item.plantStage ?? 'empty');
+        best = {
+          dist,
+          prompt: {
+            kind: 'plot',
+            label: info.label,
+            itemId: item.id,
+            action: info.action,
+            x: itemPose.x,
+            z: itemPose.z,
+          },
+        };
       }
     }
   }

@@ -1,3 +1,4 @@
+import { backyardPlan, inBackyard } from './backyard';
 import { balconyPlan, onDeck } from './balcony';
 import { getCatalogItem, type CatalogId, type CatalogItem } from '../furniture/catalog';
 import { normalizeYaw, type Room, type RoomItem, type Support, type WallIndex } from './room';
@@ -181,6 +182,7 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
   const [roomW, roomD] = planDimensions(room);
   const stairs = reservedStairSpace(room);
   const balcony = balconyPlan(room);
+  const backyard = backyardPlan(room, [roomW, roomD]);
   const boxes = new Map<string, WorldBox>();
   for (const entry of nextItems) {
     const box = itemWorldBox(room, entry, nextItems);
@@ -208,12 +210,25 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
         hw: 0.49, hd: 0.88, yaw: frame.yaw, yMin: 0, yMax: 2.14, isRug: false,
       })) return { ok: false, reason: 'Keep the balcony entrance clear.', nextItems: room.items };
     }
+    if (backyard) {
+      const { x, z, sin, cos, frame } = backyard;
+      if (boxesOverlap(box, {
+        id: 'backyard', label: 'Backyard entrance', cx: x + 0.1 * sin, cz: z + 0.1 * cos,
+        hw: 0.49, hd: 0.88, yaw: frame.yaw, yMin: 0, yMax: 2.14, isRug: false,
+      })) return { ok: false, reason: 'Keep the backyard door clear.', nextItems: room.items };
+    }
     const corners = boxCorners(box);
     const inside = corners.every(([x, z]) => Math.abs(x) <= roomW / 2 + EPS && Math.abs(z) <= roomD / 2 + EPS);
     const fitsDeck = balcony && corners.every(([x, z]) => onDeck(balcony, x, z, 0.1) &&
       (balcony.x - x) * balcony.sin + (balcony.z - z) * balcony.cos >= WALL_THICKNESS + 0.02);
-    if (!inside && !fitsDeck) {
-      const reason = balcony ? 'Keep furniture inside the room or on the balcony.' : movedDef.label + ' clips into the wall.';
+    const fitsBackyard = backyard && corners.every(([x, z]) => inBackyard(backyard, x, z, 0.14) &&
+      (backyard.x - x) * backyard.sin + (backyard.z - z) * backyard.cos >= WALL_THICKNESS + 0.04);
+    if (!inside && !fitsDeck && !fitsBackyard) {
+      const reason = balcony
+        ? 'Keep furniture inside the room or on the balcony.'
+        : backyard
+          ? 'Keep items inside the room or inside the backyard.'
+          : movedDef.label + ' clips into the wall.';
       return { ok: false, reason, nextItems: room.items };
     }
     for (const other of nextItems) {

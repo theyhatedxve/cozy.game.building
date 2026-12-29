@@ -1,4 +1,5 @@
 import { getCatalogItem, type CatalogId } from '../furniture/catalog';
+import { cloneBackyard, PLOT_STAGES, validBackyard, type BackyardSettings, type PlotStage } from './backyard';
 import { validFloorShape } from './floorShape';
 import { validDivisions, type RoomDivision } from './roomDivisions';
 import { validStairSettings, type StairSettings } from './stairSettings';
@@ -49,6 +50,8 @@ export interface RoomItem {
   scale?: number;
   locked?: boolean;
   hidden?: boolean;
+  plantStage?: PlotStage;
+  plantWatered?: boolean;
 }
 
 export interface Room {
@@ -71,10 +74,11 @@ export interface Room {
   upperItems?: RoomItem[];
   upperFloor?: { enabled: boolean; layout: UpperFloorLayout; balconyWall?: WallIndex; balconyPosition?: number };
   stairs?: StairSettings;
+  backyard?: BackyardSettings;
   updatedAt: string;
 }
 
-export interface LegacyRoomV1 extends Omit<Room, 'schemaVersion' | 'items' | 'upperItems' | 'upperDivisions' | 'upperFloor' | 'stairs'> {
+export interface LegacyRoomV1 extends Omit<Room, 'schemaVersion' | 'items' | 'upperItems' | 'upperDivisions' | 'upperFloor' | 'stairs' | 'backyard'> {
   schemaVersion: 1;
   items: never[];
 }
@@ -126,6 +130,8 @@ function validItems(items: unknown): items is RoomItem[] {
     if (item.scale !== undefined && (typeof item.scale !== 'number' || !Number.isFinite(item.scale) || item.scale < 0.5 || item.scale > 2)) return false;
     if (item.locked !== undefined && typeof item.locked !== 'boolean') return false;
     if (item.hidden !== undefined && typeof item.hidden !== 'boolean') return false;
+    if (item.plantStage !== undefined && !PLOT_STAGES.includes(item.plantStage)) return false;
+    if (item.plantWatered !== undefined && typeof item.plantWatered !== 'boolean') return false;
     const sup = item.support;
     if (!sup || typeof sup !== 'object') return false;
     if (sup.kind === 'floor') {
@@ -189,6 +195,7 @@ export function readable(raw: unknown): raw is StoredRoom {
     if (!validItems(room.items)) return false;
     if (room.upperDivisions !== undefined && !validDivisions(room.upperDivisions)) return false;
     if (room.stairs !== undefined && (!supportsUpperFloor(room.size) || !validStairSettings(room.stairs))) return false;
+    if (room.backyard !== undefined && !validBackyard(room.backyard)) return false;
     if (room.upperFloor !== undefined && (
       !supportsUpperFloor(room.size) || !room.upperFloor || typeof room.upperFloor.enabled !== 'boolean' ||
       !['original', 'loft', 'balcony'].includes(room.upperFloor.layout) ||
@@ -217,6 +224,7 @@ export function upgradeRoom(room: StoredRoom): Room {
   if (room.schemaVersion === 2) {
     const upperItems = room.upperItems && copyItems(room.upperItems);
     const upperFloor = room.upperFloor && { ...room.upperFloor };
+    const backyard = cloneBackyard(room.backyard);
     if (upperFloor?.layout === 'balcony' && upperFloor.balconyWall === undefined) {
       // Older plans centered Floor 2 on the indoor room plus a 2 m front strip.
       upperFloor.balconyWall = 2;
@@ -231,6 +239,7 @@ export function upgradeRoom(room: StoredRoom): Room {
       items: copyItems(room.items),
       ...(upperItems ? { upperItems } : {}),
       ...(upperFloor ? { upperFloor } : {}),
+      ...(backyard ? { backyard } : {}),
     };
   }
   return { ...room, schemaVersion: 2, background: room.background ?? 'studio', items: [] };

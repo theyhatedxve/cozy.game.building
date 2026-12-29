@@ -1,3 +1,8 @@
+import { nextPlotState } from '../state/backyard';
+import {
+  addToInventory, emptyInventory, INVENTORY_SLOTS, loadInventory, saveInventory,
+  selectInventorySlot, type PlayerInventory,
+} from '../state/inventory';
 import { approachStairs } from '../state/stairWalk';
 import { getCatalogItem } from '../furniture/catalog';
 import { loadCharacter, loadCheckpoint, saveCheckpoint } from '../local/player';
@@ -15,6 +20,7 @@ import {
 import { playSfx } from './sound';
 import { createWalkHud } from './walkHud';
 import { bindWalkInputs } from './walkInput';
+import { createWalkInventory } from './walkInventory';
 
 export function walkController(
   canvas: HTMLCanvasElement,
@@ -36,6 +42,14 @@ export function walkController(
   let pose: ActivePose = { kind: 'stand', x: 0, y: 0, z: 0, facing: 0 };
   let heldClaim: { itemId: string; slot: 1 | 2 } | null = null;
   let currentPrompt: WalkPrompt | null = null;
+  let inventory: PlayerInventory = emptyInventory();
+  const inventoryUi = createWalkInventory(index => {
+    inventory = selectInventorySlot(inventory, index);
+    saveInventory(owner, inventory);
+    inventoryUi.render(inventory);
+    const chosen = inventory.slots[index];
+    if (chosen) noticeEl.textContent = `${chosen.label} (${chosen.count})`;
+  });
   let rafId = 0;
   let lastFrame = 0;
   let lastCheckpointSave = 0;
@@ -132,6 +146,18 @@ export function walkController(
     if (document.visibilityState === 'hidden') persistCheckpoint();
   });
 
+  window.addEventListener('keydown', event => {
+    if (!active || hud.hidden || hud.dataset.povEdit === 'true') return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+    const digit = Number(event.key);
+    if (digit >= 1 && digit <= INVENTORY_SLOTS) {
+      inventory = selectInventorySlot(inventory, digit - 1);
+      saveInventory(owner, inventory);
+      inventoryUi.render(inventory);
+      playSfx('click');
+    }
+  });
+
   viewBtn.onclick = () => {
     cameraMode = cameraMode === 'third' ? 'first' : 'third';
     playSfx('click');
@@ -151,6 +177,47 @@ export function walkController(
       playSfx('click');
       view.reachDoor(prompt.x, prompt.z);
       syncHud();
+      return;
+    }
+    if (prompt.kind === 'plot') {
+      const target = room.items.find(i => i.id === prompt.itemId);
+      if (!target) return;
+      const next = nextPlotState(target.plantStage ?? 'empty');
+      const nextItems = room.items.map(i => (
+        i.id === target.id
+          ? {
+            ...i,
+            plantStage: next.stage === 'empty' ? undefined : next.stage,
+            plantWatered: next.watered ? true : undefined,
+          }
+          : i
+      ));
+      const nextRoom = roomOnFloor({ ...room, items: nextItems }, floor);
+      if (session.isActive()) {
+        const res = await session.commitEdit('finish', target.id, nextRoom);
+        room = roomOnFloor(res.room, floor);
+        if (!res.ok) noticeEl.textContent = res.reason ?? 'Could not update garden pot.';
+      } else {
+        room = roomOnFloor(await save(owner, nextRoom), floor);
+      }
+      playSfx(next.action === 'water' ? 'click' : 'pop');
+      if (next.action === 'harvest') {
+        inventory = addToInventory(inventory, { id: 'plant', label: 'Harvested Plant' }, 1);
+        saveInventory(owner, inventory);
+        inventoryUi.render(inventory);
+      }
+      view.reachDoor(prompt.x, prompt.z);
+      view.updateItems(room);
+      noticeEl.textContent = next.action === 'plant'
+        ? 'Planted'
+        : next.action === 'harvest'
+          ? 'Harvested plant'
+          : next.stage === 'ready'
+            ? 'Watered — ready to harvest'
+            : 'Watered plant';
+      persistCheckpoint();
+      syncHud();
+      view.updateWalk(pose, pitch, cameraMode, walkPhase);
       return;
     }
     if (prompt.kind === 'stand') {
@@ -287,6 +354,8 @@ export function walkController(
       owner = activeOwner;
       floor = nextFloor;
       room = roomOnFloor(activeRoom, floor);
+      inventory = loadInventory(owner);
+      inventoryUi.render(inventory);
       onExitWalk = (updated, guidance) => onExit(roomOnFloor(updated, floor), floor, guidance);
 
       const [appearance, cp] = await Promise.all([

@@ -1,3 +1,4 @@
+import { backyardPlan, inBackyard } from '../state/backyard';
 import { balconyPlan, onDeck } from '../state/balcony';
 import { Group, Mesh, Raycaster, Vector2, type Camera } from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -118,6 +119,10 @@ function projectOntoSupport(
     if (!hit) return null;
     const deck = balconyPlan(room);
     if (deck && onDeck(deck, hit.point.x, hit.point.z, 0)) {
+      return { support: { kind: 'floor' }, position: [snapValue(hit.point.x, grid), 0, snapValue(hit.point.z, grid)] };
+    }
+    const yard = backyardPlan(room);
+    if (yard && inBackyard(yard, hit.point.x, hit.point.z, 0)) {
       return { support: { kind: 'floor' }, position: [snapValue(hit.point.x, grid), 0, snapValue(hit.point.z, grid)] };
     }
     const x = Math.max(-roomW / 2 + 0.1, Math.min(roomW / 2 - 0.1, snapValue(hit.point.x, grid)));

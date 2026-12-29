@@ -1,4 +1,5 @@
 import type { Scene, Texture, Vector3 } from 'three';
+import { backyardPlan } from '../state/backyard';
 import type { Room, WallIndex } from '../state/room';
 import { activeUpperLayout, BALCONY_EDGE, planDimensions, roomOnFloor } from '../state/roomFloors';
 import { createConnectedRoom } from './connectedRoom';
@@ -47,7 +48,10 @@ export function createRoomLayers(scene: Scene) {
       else shell.cutaway(angle);
       const span = Math.hypot(...planDimensions(room));
       const otherSpan = shell.other ? Math.hypot(...planDimensions(roomOnFloor(room, 2))) : 0;
-      return Math.max(span, otherSpan) + 1.7 + (activeUpperLayout(room) === 'balcony' ? BALCONY_EDGE * 2 : 0);
+      const yardExtra = backyardPlan(room)?.edge ?? 0;
+      return Math.max(span, otherSpan) + 1.7 +
+        (activeUpperLayout(room) === 'balcony' ? BALCONY_EDGE * 2 : 0) +
+        (yardExtra ? yardExtra * 1.15 : 0);
     },
     setPhoto(enabled: boolean) {
       if (photo === enabled) return;

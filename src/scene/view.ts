@@ -1,6 +1,7 @@
 import { DirectionalLight, Group, HemisphereLight, Scene, Texture } from 'three';
 import { createBuildCamera } from './buildCamera';
 import type { CameraViewMode, CharacterAppearance } from '../state/character';
+import { sameBackyard } from '../state/backyard';
 import { sameFloorShape } from '../state/floorShape';
 import { sameDivisions } from '../state/roomDivisions';
 import { windowCutoutSignature } from '../state/windowCutouts';
@@ -136,7 +137,8 @@ export function showRoom(canvas: HTMLCanvasElement) {
       windowCutoutSignature(currentRoom) !== windowCutoutSignature(room) ||
       activeUpperLayout(currentRoom) !== activeUpperLayout(room) ||
       hasUpperFloor(currentRoom) !== hasUpperFloor(room) || upperFloorLayout(currentRoom) !== upperFloorLayout(room) ||
-      (hasUpperFloor(room) && !sameStairSettings(currentRoom.stairs, room.stairs));
+      (hasUpperFloor(room) && !sameStairSettings(currentRoom.stairs, room.stairs)) ||
+      !sameBackyard(currentRoom.backyard, room.backyard);
     currentRoom = room;
     if (!layers.shell) return;
     if (changed) showShell(room);

@@ -866,26 +866,31 @@
   display: none !important;
 }
 
-/* Dedicated Second Floor Customization Pop-up Dialog */
-#secondFloorDialog {
+/* Dedicated Second Floor & Backyard Customization Pop-up Dialogs */
+#secondFloorDialog,
+#backyardDialog {
   padding: 0;
   border: none;
   background: transparent;
-  max-width: min(360px, 92vw);
+  max-width: min(380px, 92vw);
   width: 100%;
   overflow: visible;
 }
 
-#secondFloorDialog::backdrop {
+#secondFloorDialog::backdrop,
+#backyardDialog::backdrop {
   background: rgba(10, 18, 15, 0.48);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 
-#secondFloorDialog .sf-card {
+#secondFloorDialog .sf-card,
+#backyardDialog .sf-card {
   display: grid;
   gap: 14px;
   padding: 20px;
+  max-height: 88dvh;
+  overflow-y: auto;
   border-radius: 22px;
   background: rgba(20, 32, 27, 0.92);
   -webkit-backdrop-filter: blur(20px);
@@ -895,14 +900,16 @@
   color: #fff6e5;
 }
 
-#secondFloorDialog .sf-head {
+#secondFloorDialog .sf-head,
+#backyardDialog .sf-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
 
-#secondFloorDialog .sf-eyebrow {
+#secondFloorDialog .sf-eyebrow,
+#backyardDialog .sf-eyebrow {
   display: block;
   font-size: 0.62rem;
   font-weight: 760;
@@ -911,13 +918,15 @@
   margin-bottom: 2px;
 }
 
-#secondFloorDialog h2 {
+#secondFloorDialog h2,
+#backyardDialog h2 {
   margin: 0;
   font: 600 1.25rem/1.1 Georgia, 'Noto Serif', serif;
   color: #fff6e5;
 }
 
-#secondFloorDialog .sf-close {
+#secondFloorDialog .sf-close,
+#backyardDialog .sf-close {
   display: grid;
   place-items: center;
   width: 32px;
@@ -931,22 +940,33 @@
   color: #fff6e5;
 }
 
-#secondFloorDialog .sf-close svg {
+#secondFloorDialog .sf-close svg,
+#backyardDialog .sf-close svg {
   width: 16px;
   height: 16px;
 }
 
 #secondFloorDialog .sf-body,
-#secondFloorDialog .sf-balcony-fields {
+#secondFloorDialog .sf-balcony-fields,
+#backyardDialog .sf-body,
+#backyardDialog .sf-balcony-fields {
   display: grid;
   gap: 12px;
 }
 
-#secondFloorDialog .sf-balcony-fields[hidden] {
+#secondFloorDialog .sf-balcony-fields[hidden],
+#backyardDialog .sf-balcony-fields[hidden] {
   display: none;
 }
 
-#secondFloorDialog .sf-field {
+#backyardDialog .by-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+#secondFloorDialog .sf-field,
+#backyardDialog .sf-field {
   display: grid;
   gap: 6px;
   font-size: 0.78rem;
@@ -954,17 +974,20 @@
   color: rgba(255, 246, 229, 0.84);
 }
 
-#secondFloorDialog .sf-slider-label {
+#secondFloorDialog .sf-slider-label,
+#backyardDialog .sf-slider-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-#secondFloorDialog .sf-slider-label strong {
+#secondFloorDialog .sf-slider-label strong,
+#backyardDialog .sf-slider-label strong {
   color: #f4be84;
 }
 
-#secondFloorDialog select {
+#secondFloorDialog select,
+#backyardDialog select {
   min-height: 42px;
   padding: 0 12px;
   border-radius: 12px;
@@ -975,24 +998,28 @@
   font-weight: 600;
 }
 
-#secondFloorDialog select option {
+#secondFloorDialog select option,
+#backyardDialog select option {
   background: #1c2e26;
   color: #fff6e5;
 }
 
-#secondFloorDialog input[type='range'] {
+#secondFloorDialog input[type='range'],
+#backyardDialog input[type='range'] {
   width: 100%;
   accent-color: #f4be84;
   cursor: pointer;
 }
 
-#secondFloorDialog .sf-foot {
+#secondFloorDialog .sf-foot,
+#backyardDialog .sf-foot {
   display: flex;
   justify-content: flex-end;
   padding-top: 4px;
 }
 
-#secondFloorDialog .sf-done {
+#secondFloorDialog .sf-done,
+#backyardDialog .sf-done {
   min-height: 40px;
   padding: 0 20px;
   border-radius: 12px;

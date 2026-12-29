@@ -1,3 +1,4 @@
+import { backyardPlan } from '../state/backyard';
 import { balconyPlan } from '../state/balcony';
 import { CylinderGeometry, DirectionalLight, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene } from 'three';
 import { characterActions } from './characterActions';
@@ -184,7 +185,7 @@ export function createWalkController(scene: Scene, redraw: () => void) {
       if (dy > 1e-4) t = Math.min(t, (ROOM_HEIGHT - 0.14 - pivotY) / dy);
     }
     if (!isInside) {
-      const deck = balconyPlan(room);
+      const deck = balconyPlan(room) ?? backyardPlan(room);
       if (deck) {
         const distance = (deck.x - pose.x) * deck.sin + (deck.z - pose.z) * deck.cos;
         const towardWall = dx * deck.sin + dz * deck.cos;

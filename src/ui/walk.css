@@ -53,10 +53,99 @@
   gap: 10px;
 }
 
+#walkInventory {
+  position: fixed;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(22, 55, 47, 0.9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 246, 229, 0.2);
+  box-shadow: var(--shadow);
+  z-index: 4;
+}
+
+#walkInventory .inv-slot {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 246, 229, 0.16);
+  background: rgba(255, 250, 240, 0.1);
+  color: #fffaf0;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  transition: transform 120ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+#walkInventory .inv-slot:hover {
+  background: rgba(255, 250, 240, 0.16);
+}
+
+#walkInventory .inv-slot[aria-pressed='true'] {
+  border-color: #ffd09c;
+  background: rgba(255, 208, 156, 0.22);
+  box-shadow: 0 0 0 2px rgba(255, 208, 156, 0.28);
+  transform: translateY(-2px);
+}
+
+#walkInventory .inv-key {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(255, 250, 240, 0.56);
+  pointer-events: none;
+}
+
+#walkInventory .inv-icon {
+  display: grid;
+  place-items: center;
+  color: #b7e69b;
+  pointer-events: none;
+}
+
+#walkInventory .inv-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+#walkInventory .inv-count {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ffd09c;
+  color: #193d33;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
 @media (max-height: 480px), (max-width: 720px) {
   #walkTop { padding: 4px; border-radius: 14px; }
   #stickZone { width: 92px; height: 92px; }
   #stickKnob { width: 40px; height: 40px; left: 24px; top: 24px; }
+  #walkInventory { gap: 4px; padding: 4px; border-radius: 14px; }
+  #walkInventory .inv-slot { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 10px; }
+  #walkInventory .inv-icon svg { width: 20px; height: 20px; }
 }
 
 .walk-pace {
@@ -84,4 +173,7 @@
   #walkMovePad { flex-direction: column; align-items: center; }
   #walkRightPad { gap: 5px; }
   #walkAction { max-width: 40vw; }
+  #walkInventory { gap: 3px; padding: 3px; }
+  #walkInventory .inv-slot { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 8px; }
+  #walkInventory .inv-key { display: none; }
 }

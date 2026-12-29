@@ -132,6 +132,8 @@ function start() {
       gallery.hidden = true;
       canvas.hidden = false;
       editor.hidden = false;
+      document.querySelector<HTMLElement>('#catalogPanel')!.hidden = false;
+      document.querySelector('#openCatalog')?.setAttribute('aria-expanded', 'true');
       document.querySelector('#title')!.textContent = room.name;
       floorSelect.hidden = !hasUpperFloor(room);
       floorSelect.value = String(floor);

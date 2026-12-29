@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { registerDivisionDoor } from '../scene/divisionDoors';
+import { buildGenericPlant, soilTexture } from '../scene/gardenPlant';
 import { registerLiveWindow } from '../scene/windowSky';
 import { getCatalogItem } from './catalog';
 import type { Room, RoomItem } from '../state/room';
@@ -2025,6 +2026,32 @@ export function buildFurnitureMesh(
         lf.scale.set(1.2, 0.22, 1.0);
         lf.position.set(Math.cos(a) * 0.16, 0.82 + (i % 2) * 0.12, Math.sin(a) * 0.16);
         group.add(lf);
+      }
+      break;
+    }
+    case 'garden_pot': {
+      // Cozy tapered garden pot with rim, tilled dry/watered soil, and generic plant growth
+      const potH = h - 0.02;
+      const topR = Math.min(w, d) * 0.44;
+      const botR = topR * 0.72;
+      cyl(c, topR, botR, potH - 0.06, 0, (potH - 0.06) / 2, 0, 14);
+      cyl(c, topR + 0.035, topR + 0.02, 0.075, 0, potH - 0.035, 0, 14);
+      const watered = Boolean(item.plantWatered);
+      const soil = new Mesh(
+        new CylinderGeometry(topR - 0.03, topR - 0.04, 0.04, 14),
+        new MeshStandardMaterial({
+          map: soilTexture(watered),
+          roughness: watered ? 0.36 : 0.94,
+          metalness: watered ? 0.05 : 0,
+        }),
+      );
+      soil.position.y = potH - 0.035;
+      soil.receiveShadow = true;
+      group.add(soil);
+      if (item.plantStage && item.plantStage !== 'empty') {
+        const plant = buildGenericPlant(item.plantStage);
+        plant.position.y = potH - 0.02;
+        group.add(plant);
       }
       break;
     }
