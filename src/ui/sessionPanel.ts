@@ -50,7 +50,7 @@ export function createSessionPanel(
         shareBtn.textContent = 'Publishing…';
         errorEl.textContent = '';
         try {
-          const res = await session.hostRoom(activeOwner, room, view.thumbnail());
+          const res = await session.hostRoom(activeOwner, room, await view.thumbnail());
           playSfx('pop');
           const msg = res.divergedCopy
             ? 'Previous cloud edits were restored and your offline version was saved separately in My rooms.'
@@ -101,7 +101,7 @@ export function createSessionPanel(
       body.append(makeBtn('End sharing', 'endSharingBtn', 'danger', async () => {
         errorEl.textContent = '';
         try {
-          const finalRoom = await session.stopHosting(view.thumbnail());
+          const finalRoom = await session.stopHosting(await view.thumbnail());
           modal.hidden = true;
           if (finalRoom) onRoomReplaced?.(finalRoom);
         } catch (err) {

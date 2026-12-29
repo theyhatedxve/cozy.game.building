@@ -1,5 +1,8 @@
+import { save } from './local/rooms';
 import { showRoom } from './scene/view';
+import { loadPreferences } from './state/preferences';
 import { newRoom, type Room } from './state/room';
+import { hasUpperFloor, type RoomFloor } from './state/roomFloors';
 import { createCoopSession } from './state/session';
 import { account } from './supabase/auth';
 import { syncProfile } from './supabase/profile';
@@ -7,10 +10,13 @@ import { buildEditor } from './ui/build';
 import { characterEditor } from './ui/characterEditor';
 import { listRooms } from './ui/gallery';
 import { createJoinDialog } from './ui/joinDialog';
+import { createNewRoomDialog } from './ui/newRoomDialog';
+import { hasCompletedOnboarding, showOnboarding } from './ui/onboarding';
+import { createOptionsDialog } from './ui/optionsDialog';
 import { createPhotoMode } from './ui/photoMode';
 import { createSessionPanel } from './ui/sessionPanel';
 import { roomSettings } from './ui/settings';
-import { bindMuteButtons } from './ui/sound';
+import { bindMuteButtons, playSfx } from './ui/sound';
 import { walkController } from './ui/walkControls';
 import { welcome } from './ui/welcome';
 
@@ -23,6 +29,21 @@ function start() {
   const charEditor = characterEditor(canvas, view);
   const walker = walkController(canvas, view, session);
   const joiner = createJoinDialog(session);
+  document.documentElement.dataset.motion = loadPreferences().motion;
+  const options = createOptionsDialog(prefs => {
+    document.documentElement.dataset.motion = prefs.motion;
+    view.applyPreferences(prefs);
+    builder.applyPreferences(prefs);
+  });
+  const newRoomPicker = createNewRoomDialog(() => {
+    if (!activeOwner) return;
+    const room = { ...newRoom(), name: 'My Room', size: 'small' as const };
+    void save(activeOwner, room)
+      .then(saved => startRoom?.(saved))
+      .catch(() => startRoom?.(room));
+  });
+  let startRoom: ((room: Room) => Promise<void>) | null = null;
+  let showHome: (() => void) | null = null;
   const coopPanel = createSessionPanel(view, session);
   const photos = createPhotoMode(view);
 
@@ -35,12 +56,32 @@ function start() {
   const openChar = document.querySelector<HTMLButtonElement>('#openCharacter')!;
   const openJoin = document.querySelector<HTMLButtonElement>('#openJoin')!;
   const openCoop = document.querySelector<HTMLButtonElement>('#openCoop')!;
+  const openOptions = document.querySelector<HTMLButtonElement>('#openOptions')!;
   const photoBuildBtn = document.querySelector<HTMLButtonElement>('#openPhotoBuild')!;
   const photoWalkBtn = document.querySelector<HTMLButtonElement>('#openPhotoWalk')!;
   const back = document.querySelector<HTMLButtonElement>('#back')!;
   const edit = document.querySelector<HTMLButtonElement>('#edit')!;
   const walkBtn = document.querySelector<HTMLButtonElement>('#enterWalk')!;
+  const walkEditBtn = document.querySelector<HTMLButtonElement>('#toggleWalkEdit')!;
+  const floorSelect = document.querySelector<HTMLSelectElement>('#roomFloor')!;
   let activeOwner = account();
+  function setPovEditMode(enabled: boolean) {
+    view.setPovEdit(enabled);
+    walkEditBtn.setAttribute('aria-pressed', String(enabled));
+    walkEditBtn.textContent = enabled ? 'Done' : 'Edit items';
+    walkHud.dataset.povEdit = String(enabled);
+    editor.dataset.povEdit = String(enabled);
+    const catalogPanel = document.querySelector<HTMLElement>('#catalogPanel')!;
+    if (enabled) {
+      editor.hidden = false;
+      catalogPanel.hidden = false;
+      document.querySelector('#openCatalog')?.setAttribute('aria-expanded', 'true');
+    } else {
+      editor.hidden = true;
+      catalogPanel.hidden = true;
+      document.querySelector('#openCatalog')?.setAttribute('aria-expanded', 'false');
+    }
+  }
   let currentRoom: Room | null = null;
 
   bindMuteButtons([
@@ -53,19 +94,21 @@ function start() {
   document.querySelector('#out')!.addEventListener('click', () => view.zoom(0.8));
 
   function enter(owner: string) {
+    let floor: RoomFloor = 1;
     activeOwner = owner;
     login.hidden = true;
     void syncProfile(owner);
 
     function home(flash?: string) {
+      photos.exit();
       if (walker.isActive()) walker.exit();
       builder.close();
       coopPanel.close();
       currentRoom = null;
-      view.clear();
       editor.hidden = true;
-      canvas.hidden = true;
+      canvas.hidden = false;
       gallery.hidden = false;
+      view.showHomeDiorama();
       void listRooms(owner, (room, needsRecovery) => void resumeLocalRoom(room, needsRecovery), flash);
     }
 
@@ -82,16 +125,30 @@ function start() {
     }
 
     async function build(room: Room, reset = false, guidance?: string, initialPhotos?: Map<string, Blob>) {
+      photos.exit();
+      if (!walker.isActive()) walkHud.hidden = true;
+      if (currentRoom?.id !== room.id || !hasUpperFloor(room)) floor = 1;
       currentRoom = room;
       gallery.hidden = true;
       canvas.hidden = false;
       editor.hidden = false;
       document.querySelector('#title')!.textContent = room.name;
-      await builder.open(owner, room, reset, updated => { currentRoom = updated; }, initialPhotos);
+      floorSelect.hidden = !hasUpperFloor(room);
+      floorSelect.value = String(floor);
+      floorSelect.disabled = true;
+      try {
+        await builder.open(owner, room, reset, updated => {
+          currentRoom = updated;
+          floorSelect.hidden = !hasUpperFloor(updated);
+        }, initialPhotos, floor);
+      } finally {
+        floorSelect.disabled = false;
+      }
       coopPanel.sync();
       if (guidance) builder.showMessage(guidance, true);
 
       edit.onclick = () => {
+        if (builder.isSaving()) return;
         const snapshot = currentRoom ?? room;
         builder.close();
         editor.hidden = true;
@@ -102,16 +159,37 @@ function start() {
               builder.recordExternalEdit('Change finishes', snapshot, result);
             }
           });
-        });
+        }, floor);
       };
 
       walkBtn.onclick = () => {
+        if (builder.isSaving()) return;
         const snapshot = currentRoom ?? room;
         builder.close();
         editor.hidden = true;
-        void walker.enter(owner, snapshot, (afterWalk, walkGuidance) => {
+        setPovEditMode(false);
+        void walker.enter(owner, snapshot, (afterWalk, walkedFloor, walkGuidance) => {
+          setPovEditMode(false);
+          view.setBuildCallbacks(null);
+          floor = walkedFloor;
           void build(afterWalk, false, walkGuidance);
-        });
+        }, floor);
+      };
+
+      walkEditBtn.onclick = async () => {
+        if (!walker.isActive() || !currentRoom) return;
+        const next = walkHud.dataset.povEdit !== 'true';
+        if (!next) {
+          setPovEditMode(false);
+          builder.close();
+          return;
+        }
+        setPovEditMode(true);
+        const sessionPhotos = session.isActive() ? session.getPhotos() : undefined;
+        await builder.open(owner, currentRoom, false, updated => {
+          currentRoom = updated;
+        }, sessionPhotos, walker.currentFloor(), true);
+        view.setPovEdit(true);
       };
     }
 
@@ -130,7 +208,14 @@ function start() {
         currentRoom = updated;
         document.querySelector('#title')!.textContent = updated.name;
         if (walker.isActive()) walker.applySharedUpdate(updated);
-        else void builder.applySharedUpdate(updated, sharedPhotos);
+        else if (floor === 2 && !hasUpperFloor(updated)) {
+          builder.close();
+          settingsForm.hidden = true;
+          void build(updated, true, 'Floor 2 is off. You are on Floor 1.', sharedPhotos);
+        } else {
+          floorSelect.hidden = !hasUpperFloor(updated);
+          void builder.applySharedUpdate(updated, sharedPhotos);
+        }
       },
       onStateChanged() {
         builder.syncStatus();
@@ -157,6 +242,21 @@ function start() {
     };
 
     openCoop.onclick = () => coopPanel.open(false);
+    openOptions.onclick = () => options.open();
+
+    floorSelect.onchange = () => {
+      const snapshot = currentRoom;
+      const nextFloor = floorSelect.value === '2' ? 2 : 1;
+      if (builder.isSaving() || !snapshot || !hasUpperFloor(snapshot)) {
+        floorSelect.value = String(floor);
+        return;
+      }
+      if (nextFloor === floor) return;
+      builder.close();
+      floor = nextFloor;
+      const sessionPhotos = session.isActive() ? session.getPhotos() : undefined;
+      void build(snapshot, false, undefined, sessionPhotos);
+    };
 
     photoBuildBtn.onclick = () => {
       if (!currentRoom) return;
@@ -171,9 +271,9 @@ function start() {
     };
 
     add.onclick = () => {
-      gallery.hidden = true;
-      canvas.hidden = false;
-      settings(owner, newRoom(), result => (result ? void build(result, true) : home()));
+      startRoom = r => build(r, true);
+      showHome = () => home();
+      newRoomPicker.open();
     };
 
     back.onclick = () => {
@@ -184,7 +284,9 @@ function start() {
     window.onkeydown = event => {
       if (event.key !== 'Escape') return;
       if (photos.handleBack()) return;
-      if (joiner.isOpen()) joiner.close();
+      if (newRoomPicker.isOpen()) newRoomPicker.close();
+      else if (options.isOpen()) options.close();
+      else if (joiner.isOpen()) joiner.close();
       else if (coopPanel.isOpen()) coopPanel.close();
       else if (!settingsForm.hidden) document.querySelector<HTMLButtonElement>('#cancel')!.click();
       else if (charEditor.isOpen()) charEditor.close();
@@ -211,9 +313,90 @@ function start() {
   });
 }
 
+function runBootLoader() {
+  const loader = document.getElementById('appLoader');
+  const fill = document.getElementById('loaderFill');
+  const stage = document.getElementById('loaderStage');
+  const pct = document.getElementById('loaderPct');
+  if (!loader || !fill || !stage || !pct) return;
+
+  loader.hidden = false;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    document.documentElement.dataset.motion === 'reduce';
+
+  const steps: readonly [number, string, number][] = reduced
+    ? [[100, 'Ready!', 120]]
+    : [
+      [18, 'Preparing 3D studio…', 180],
+      [44, 'Warming up lighting & sky…', 300],
+      [74, 'Arranging furniture catalog…', 340],
+      [94, 'Loading your cozy spaces…', 280],
+      [100, 'Welcome home!', 220],
+    ];
+
+  let idx = 0;
+  function next() {
+    if (idx >= steps.length) {
+      loader!.classList.add('is-done');
+      window.setTimeout(() => loader!.remove(), 400);
+      return;
+    }
+    const [target, label, delay] = steps[idx++];
+    fill!.style.width = `${target}%`;
+    stage!.textContent = label;
+    pct!.textContent = `${target}%`;
+    window.setTimeout(next, delay);
+  }
+  window.requestAnimationFrame(next);
+}
+
+function showSplashScreen() {
+  const splash = document.getElementById('splashScreen');
+  if (!splash) return;
+  splash.hidden = false;
+
+  let dismissed = false;
+  function dismiss() {
+    if (dismissed) return;
+    dismissed = true;
+    playSfx('pop');
+    window.removeEventListener('keydown', onKey);
+    splash!.classList.add('is-exiting');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.dataset.motion === 'reduce';
+    window.setTimeout(() => {
+      splash!.remove();
+      if (account()) {
+        // Existing signed-in user: run Loading Screen into the 3D Home Screen
+        runBootLoader();
+      } else {
+        document.getElementById('appLoader')?.remove();
+        if (!hasCompletedOnboarding()) {
+          showOnboarding(target => {
+            location.hash = target === 'sign-up' ? '#sign-up' : '#sign-in';
+          });
+        }
+      }
+    }, reduced ? 120 : 580);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+      e.preventDefault();
+      dismiss();
+    }
+  }
+
+  splash.addEventListener('click', dismiss, { once: true });
+  window.addEventListener('keydown', onKey);
+}
+
 try {
   start();
+  showSplashScreen();
 } catch {
+  document.getElementById('appLoader')?.remove();
+  document.getElementById('splashScreen')?.remove();
   const fatal = document.querySelector<HTMLElement>('#fatal')!;
   fatal.hidden = false;
   fatal.textContent = 'Could not start. Check WebGL 2 and device storage, then restart.';

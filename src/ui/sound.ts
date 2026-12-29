@@ -1,3 +1,5 @@
+import { loadPreferences } from '../state/preferences';
+
 const MUTE_KEY = 'cozy-room:muted';
 
 export type SoundEffect = 'pop' | 'click' | 'rotate' | 'delete' | 'shutter';
@@ -22,6 +24,8 @@ function getAudioContext(): AudioContext | null {
 
 export function playSfx(effect: SoundEffect): void {
   if (isMuted()) return;
+  const vol = loadPreferences().soundVolume / 100;
+  if (vol <= 0) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -35,14 +39,14 @@ export function playSfx(effect: SoundEffect): void {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(310, now);
     osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.08 * vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
     osc.start(now);
     osc.stop(now + 0.1);
   } else if (effect === 'click') {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(640, now);
-    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.setValueAtTime(0.05 * vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
     osc.start(now);
     osc.stop(now + 0.045);
@@ -50,7 +54,7 @@ export function playSfx(effect: SoundEffect): void {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(380, now);
     osc.frequency.linearRampToValueAtTime(460, now + 0.07);
-    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.setValueAtTime(0.06 * vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.start(now);
     osc.stop(now + 0.08);
@@ -58,7 +62,7 @@ export function playSfx(effect: SoundEffect): void {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(300, now);
     osc.frequency.exponentialRampToValueAtTime(150, now + 0.12);
-    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.setValueAtTime(0.07 * vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     osc.start(now);
     osc.stop(now + 0.13);
@@ -66,7 +70,7 @@ export function playSfx(effect: SoundEffect): void {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(880, now);
     osc.frequency.exponentialRampToValueAtTime(440, now + 0.06);
-    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.setValueAtTime(0.05 * vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.start(now);
     osc.stop(now + 0.07);

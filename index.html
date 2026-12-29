@@ -8,25 +8,154 @@
     <link rel="stylesheet" href="/src/ui/room.css" />
   </head>
   <body>
+    <div id="appLoader" role="status" aria-live="polite" aria-label="Loading Cozy Room Builder" hidden>
+      <div class="loader-inner">
+        <div class="loader-emblem" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <path d="M32 8 54 20.5v23L32 56 10 43.5v-23L32 8z" fill="#213a30" stroke="#ffe4bc" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M32 33v23M10 20.5 32 33l22-12.5" stroke="#f4be84" stroke-width="2" stroke-linejoin="round"/>
+            <rect class="loader-win" x="17" y="29" width="9" height="9" rx="1.5" fill="#ffd99a"/>
+          </svg>
+        </div>
+        <div class="loader-brand">Cozy Room <em>Builder</em></div>
+        <div class="loader-bar-wrap">
+          <div class="loader-bar-track"><div id="loaderFill" class="loader-bar-fill"></div></div>
+          <div class="loader-meta">
+            <span id="loaderStage">Preparing 3D studio…</span>
+            <strong id="loaderPct">0%</strong>
+          </div>
+        </div>
+        <p class="loader-tip">Tip: Tap the floor in Build Mode to extend or reshape your room.</p>
+      </div>
+    </div>
+
+    <section id="splashScreen" aria-label="Welcome to Cozy Room Builder">
+      <div class="splash-motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="splash-content">
+        <div class="splash-logo" aria-hidden="true">
+          <svg viewBox="0 0 220 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="splashHalo" cx="50%" cy="54%" r="50%">
+                <stop offset="0%" stop-color="#ffd599" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="#ffd599" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="splashWinSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#6c6fa0"/>
+                <stop offset="55%" stop-color="#e59572"/>
+                <stop offset="100%" stop-color="#ffe2a6"/>
+              </linearGradient>
+              <linearGradient id="splashBeam" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffd494" stop-opacity="0.46"/>
+                <stop offset="100%" stop-color="#ffd494" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Soft ambient aura -->
+            <ellipse cx="110" cy="112" rx="92" ry="66" fill="url(#splashHalo)"/>
+
+            <!-- Stage 1: Isometric Wooden Floor & Plinth -->
+            <g class="sl-floor">
+              <polygon points="110,178 192,134 192,146 110,190 28,146 28,134" fill="#7d4f32"/>
+              <polygon points="110,178 192,134 110,90 28,134" fill="#cf935f" stroke="#a66f42" stroke-width="1.4"/>
+              <!-- Subtle plank lines -->
+              <path d="M55,120 L137,164 M82,105 L164,149 M110,90 L110,178" stroke="#b67d4c" stroke-width="1" opacity="0.5"/>
+            </g>
+
+            <!-- Stage 2: Rising Back Walls & Oak Trim -->
+            <g class="sl-walls">
+              <!-- Left wall -->
+              <polygon points="28,134 110,90 110,24 28,68" fill="#7d9e8e"/>
+              <!-- Right wall -->
+              <polygon points="110,90 192,134 192,68 110,24" fill="#92b2a2"/>
+              <!-- Baseboards -->
+              <polygon points="28,134 110,90 110,83 28,127" fill="#f5ead4"/>
+              <polygon points="110,90 192,134 192,127 110,83" fill="#fff4df"/>
+              <!-- Top oak wall cap -->
+              <polyline points="26,68 110,23 194,68" stroke="#c78a56" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+
+            <!-- Stage 3: Sunset Window + Golden Sunbeam -->
+            <g class="sl-window">
+              <polygon points="48,76 86,56 86,95 48,115" fill="#fff4df" stroke="#8a5a3a" stroke-width="1.6"/>
+              <polygon points="52,78 82,62 82,92 52,108" fill="url(#splashWinSky)"/>
+              <line x1="67" y1="70" x2="67" y2="100" stroke="#fff4df" stroke-width="2"/>
+              <line x1="52" y1="93" x2="82" y2="77" stroke="#fff4df" stroke-width="2"/>
+              <!-- Golden sunbeam spilling onto the floor -->
+              <polygon class="sl-beam" points="52,112 84,95 144,128 106,149" fill="url(#splashBeam)"/>
+            </g>
+
+            <!-- Stage 4a: Cozy Sofa dropping in -->
+            <g class="sl-sofa">
+              <!-- Rug beneath -->
+              <polygon points="112,158 156,134 118,114 74,138" fill="#ce6844" opacity="0.92"/>
+              <polygon points="112,153 149,134 118,118 81,137" fill="none" stroke="#f7eedc" stroke-width="1.6" opacity="0.8"/>
+              <!-- Sofa back & cushions -->
+              <polygon points="116,96 160,120 160,104 116,80" fill="#2d5b49"/>
+              <polygon points="104,104 148,128 160,120 116,96" fill="#4f856f"/>
+              <polygon points="104,104 104,116 148,140 148,128" fill="#244a3b"/>
+              <polygon points="148,128 148,140 160,132 160,120" fill="#1b3a2e"/>
+              <!-- Warm apricot cushion -->
+              <rect x="136" y="102" width="11" height="11" rx="3" transform="rotate(-14 141 107)" fill="#f4be84"/>
+            </g>
+
+            <!-- Stage 4b: Potted Plant & Glowing Lamp -->
+            <g class="sl-decor">
+              <!-- Terracotta pot -->
+              <polygon points="164,130 176,130 174,142 166,142" fill="#ce6542"/>
+              <ellipse cx="170" cy="126" rx="7" ry="10" fill="#5e9468"/>
+              <ellipse cx="164" cy="128" rx="5" ry="7" transform="rotate(-24 164 128)" fill="#7ab378"/>
+              <ellipse cx="176" cy="128" rx="5" ry="7" transform="rotate(24 176 128)" fill="#4d8058"/>
+              <!-- Glowing floor lamp -->
+              <line x1="94" y1="112" x2="94" y2="82" stroke="#6c757d" stroke-width="2.2" stroke-linecap="round"/>
+              <ellipse cx="94" cy="113" rx="6" ry="3" fill="#5c3c28"/>
+              <circle class="sl-lamp-glow" cx="94" cy="79" r="14" fill="#ffd48a" opacity="0.34"/>
+              <polygon points="87,83 101,83 98,72 90,72" fill="#ffe1a3" stroke="#d99a4a" stroke-width="1"/>
+            </g>
+
+            <!-- Playful corner sparkle -->
+            <path class="sl-sparkle" d="M188 34 L190.5 41.5 L198 44 L190.5 46.5 L188 54 L185.5 46.5 L178 44 L185.5 41.5 Z" fill="#ffe9bd"/>
+          </svg>
+        </div>
+
+        <div class="splash-title-group">
+          <h1 class="splash-title">Cozy Room <em>Builder</em></h1>
+          <p class="splash-tagline">Build · Decorate · Walk inside</p>
+        </div>
+
+        <button type="button" id="splashContinue" class="splash-continue">
+          <span>Tap to continue</span>
+        </button>
+      </div>
+    </section>
     <main>
       <canvas aria-label="Room preview. Drag empty space to orbit, pinch to zoom, or drag a selected item's handle to move."></canvas>
       <div id="overlayLabels" aria-hidden="true"></div>
 
       <div id="welcomeBrand" aria-hidden="true">
         <span class="auth-mark"></span>
-        <p>Cozy Room<span>Builder</span></p>
+        <div class="auth-brand-text">
+          <span class="auth-edition">COZY SANDBOX • BUILD &amp; HANG OUT</span>
+          <p>Cozy Room<span>Builder</span></p>
+        </div>
+      </div>
+
+      <div id="welcomeHighlights" aria-hidden="true">
+        <span>✦ 150+ Cozy Items</span>
+        <span>✦ Walk &amp; Hang Out</span>
+        <span>✦ Live Co-op Rooms</span>
       </div>
 
       <div id="welcome" hidden>
         <section id="signInScreen" class="auth-screen" aria-labelledby="signInTitle">
           <header class="auth-heading">
+            <span class="auth-eyebrow">PLAYER ACCESS</span>
             <h1 id="signInTitle" tabindex="-1">Welcome back</h1>
-            <p>Sign in to get back to your rooms.</p>
+            <p>Sign in to enter your cozy world &amp; saved rooms.</p>
           </header>
           <form id="auth" class="auth-form">
             <label>Email<input type="email" id="email" name="email" required autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" /></label>
             <label>Password<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Your password" /></label>
-            <button class="primary auth-submit" id="submitAuth">Sign in <span aria-hidden="true">→</span></button>
+            <button class="primary auth-submit" id="submitAuth"><span>Sign in</span> <span class="auth-arrow" aria-hidden="true">→</span></button>
           </form>
           <p id="authNote" class="auth-note" role="status"></p>
           <footer class="auth-footer">
@@ -36,8 +165,9 @@
 
         <section id="signUpScreen" class="auth-screen" aria-labelledby="signUpTitle" hidden>
           <header class="auth-heading">
+            <span class="auth-eyebrow">NEW BUILDER</span>
             <h1 id="signUpTitle" tabindex="-1">Make yourself at home</h1>
-            <p>Save rooms and play with a friend.</p>
+            <p>Create your account to save rooms and play with friends.</p>
           </header>
           <form id="signUpForm" class="auth-form">
             <label>Email<input type="email" id="signUpEmail" name="email" required autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" /></label>
@@ -53,73 +183,46 @@
 
       <section id="gallery" aria-labelledby="homeTitle" hidden>
         <div class="home-stage">
-          <div class="home-scene" aria-hidden="true"></div>
-          <div class="home-fireflies" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          <h1 id="homeTitle">Cozy Room <em>Builder</em></h1>
-          <div class="home-launcher" role="group" aria-label="Main menu">
-            <button type="button" id="openRooms" class="home-tile" aria-haspopup="dialog" aria-controls="roomsDialog">
-              <span class="home-icon rooms-icon" aria-hidden="true"></span>My rooms
-            </button>
-            <button type="button" id="new" class="home-tile home-tile-primary">
-              <span class="home-icon new-icon" aria-hidden="true"></span>New room
-            </button>
-            <button type="button" id="openCharacter" class="home-tile">
-              <span class="home-icon character-icon" aria-hidden="true"></span>Character
-            </button>
-            <button type="button" id="openJoin" class="home-tile">
-              <span class="home-icon join-icon" aria-hidden="true"></span>Join a friend
-            </button>
-          </div>
-          <div class="home-utility">
+          <header class="home-topbar">
             <div class="home-status">
               <p id="connection" role="status"></p>
               <p id="homeMessage" role="status"></p>
             </div>
             <div class="home-tools" role="group" aria-label="Player controls">
+              <button type="button" id="openOptions" aria-haspopup="dialog" aria-controls="optionsDialog">Options</button>
               <button type="button" id="muteGallery">Sound: On</button>
               <button type="button" id="logout">Sign out</button>
             </div>
+          </header>
+
+          <div class="home-hero">
+            <h1 id="homeTitle">Cozy Room <em>Builder</em></h1>
+            <nav class="home-launcher" role="group" aria-label="Main menu">
+              <button type="button" id="new" class="home-tile home-tile-primary">
+                <span class="home-icon new-icon" aria-hidden="true"></span>New room
+              </button>
+              <button type="button" id="openRooms" class="home-tile" aria-haspopup="dialog" aria-controls="roomsDialog">
+                <span class="home-icon rooms-icon" aria-hidden="true"></span>My rooms
+              </button>
+              <button type="button" id="openCharacter" class="home-tile">
+                <span class="home-icon character-icon" aria-hidden="true"></span>Character
+              </button>
+              <button type="button" id="openJoin" class="home-tile home-tile-coop">
+                <span class="home-icon join-icon" aria-hidden="true"></span>Join a friend
+              </button>
+            </nav>
           </div>
+
+          <p class="home-3d-hint" aria-hidden="true">Drag to orbit · Tap lamp, window, sofa or plant</p>
         </div>
-        <dialog id="roomsDialog" class="home-library" aria-labelledby="roomsTitle">
-          <div class="home-library-heading">
-            <h2 id="roomsTitle">My rooms</h2>
-            <form method="dialog"><button id="closeRooms" type="submit">Back</button></form>
-          </div>
-          <p id="notice" role="status"></p>
-          <div id="cards"></div>
-        </dialog>
-        <template id="card">
-          <article class="home-room-card">
-            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%23efe4d4'/%3E%3C/svg%3E" alt="" />
-            <div class="home-room-info"><h3></h3><p></p></div>
-            <button class="primary">Resume</button>
-          </article>
-        </template>
+        <template id="roomLibraryMount"></template>
       </section>
 
-      <section id="characterPanel" class="sheet" aria-label="Character editor" hidden>
-        <div class="sheetBody">
-          <div class="rowBetween">
-            <h1>Character</h1>
-            <div class="inlineGroup">
-              <button type="button" id="spinCharLeft" aria-label="Rotate character left">↶</button>
-              <button type="button" id="spinCharRight" aria-label="Rotate character right">↷</button>
-            </div>
-          </div>
-          <div id="charCategories" class="tabs" role="tablist" aria-label="Appearance categories"></div>
-          <div id="charOptions" class="swatchList" role="group" aria-label="Category options"></div>
-          <p id="charError" role="alert"></p>
-        </div>
-        <footer>
-          <button type="button" id="cancelCharacter">Cancel</button>
-          <button type="button" id="saveCharacter" class="primary">Save</button>
-        </footer>
-      </section>
+      <template id="characterMount"></template>
 
       <section id="editor" hidden>
         <header id="editorHeader">
-          <button type="button" id="back">‹ My rooms</button>
+          <button type="button" id="back" aria-label="Back to My rooms">My rooms</button>
           <div>
             <h1 id="title"></h1>
             <small id="saveStatus" role="status">Saved on device</small>
@@ -127,18 +230,19 @@
         </header>
 
         <div id="topActions" role="toolbar" aria-label="Build tools">
-          <button type="button" id="openCatalog" class="primary" aria-expanded="false">＋ Catalog</button>
-          <button type="button" id="undoBtn" aria-label="Undo" disabled>↶ Undo</button>
-          <button type="button" id="redoBtn" aria-label="Redo" disabled>↷ Redo</button>
-          <button type="button" id="gridToggle" aria-pressed="true">Grid: On</button>
-          <button type="button" id="enterWalk">Walk</button>
-          <button type="button" id="openCoop">Co-op</button>
-          <button type="button" id="openPhotoBuild">Photo</button>
-          <button type="button" id="muteBuild">Sound: On</button>
-          <button type="button" id="edit">Finishes &amp; light</button>
+          <button type="button" id="openCatalog" class="primary" aria-expanded="true" title="Catalog" hidden>Catalog</button>
+          <select id="roomFloor" aria-label="Room floor" title="Switch floor" hidden><option value="1">Floor 1</option><option value="2">Floor 2</option></select>
+          <button type="button" id="undoBtn" aria-label="Undo" title="Undo" disabled>Undo</button>
+          <button type="button" id="redoBtn" aria-label="Redo" title="Redo" disabled>Redo</button>
+          <button type="button" id="gridToggle" aria-pressed="true" title="Toggle grid">Grid: On</button>
+          <button type="button" id="enterWalk" title="Walk mode">Walk</button>
+          <button type="button" id="openCoop" title="Co-op">Co-op</button>
+          <button type="button" id="openPhotoBuild" title="Photo mode">Photo</button>
+          <button type="button" id="muteBuild" title="Sound">Sound: On</button>
+          <button type="button" id="edit" title="Finishes &amp; light">Finishes &amp; light</button>
         </div>
 
-        <aside id="catalogPanel" aria-label="Furniture catalog" hidden>
+        <aside id="catalogPanel" aria-label="Furniture catalog">
           <div class="rowBetween">
             <h2>Catalog</h2>
             <select id="itemSelect" aria-label="Select an item in the room"></select>
@@ -168,6 +272,7 @@
           <button type="button" id="exitWalk">‹ Back to Build</button>
           <p id="walkNotice" role="status"></p>
           <div class="inlineGroup">
+            <button type="button" id="toggleWalkEdit" aria-pressed="false">Edit items</button>
             <button type="button" id="openPhotoWalk">Photo</button>
             <button type="button" id="toggleView">View: Third person</button>
           </div>
@@ -198,6 +303,18 @@
 
       <section id="photoHud" aria-label="Photo mode" hidden>
         <button type="button" id="exitPhotoMode">‹ Back to room</button>
+        <button type="button" id="photoDiorama" aria-pressed="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2 2 7.5v9L12 22l10-5.5v-9L12 2Zm0 0v10L2 16.5M12 12l10 4.5"/>
+          </svg>
+          Diorama<span aria-hidden="true"></span>
+        </button>
+        <button type="button" id="photoForeground" aria-pressed="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3 6 11h4l-5 7h14l-5-7h4L12 3z"/><path d="M12 18v3"/>
+          </svg>
+          Hide foreground<span aria-hidden="true"></span>
+        </button>
         <button type="button" id="captureShot" class="primary">Capture photo</button>
       </section>
 
@@ -213,17 +330,62 @@
         </div>
       </section>
 
-      <section id="joinDialog" class="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="joinTitle" hidden>
-        <form id="joinForm" class="modalCard">
-          <h2 id="joinTitle">Join a shared room</h2>
-          <p id="joinNote"></p>
-          <label>6-character code
-            <input id="joinCodeInput" maxlength="6" autocomplete="off" placeholder="ABC234" required />
-          </label>
-          <p id="joinError" role="alert"></p>
-          <footer>
+      <section id="joinDialog" role="dialog" aria-modal="true" aria-labelledby="joinTitle" hidden>
+        <form id="joinForm" class="join-card">
+          <div class="join-hero">
+            <span class="join-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </span>
+            <div class="join-hero-copy">
+              <h2 id="joinTitle">Join a friend</h2>
+              <p id="joinNote" role="status"></p>
+            </div>
+          </div>
+          <div class="join-body">
+            <div class="join-code-head">
+              <label for="joinCodeInput" class="join-code-label">Invite code</label>
+              <button type="button" id="pasteJoinCode" aria-label="Paste invite code from clipboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                </svg>
+                <span>Paste</span>
+              </button>
+            </div>
+            <div class="join-code-field">
+              <div id="joinCodeSlots" aria-hidden="true">
+                <span class="join-slot"></span>
+                <span class="join-slot"></span>
+                <span class="join-slot"></span>
+                <span class="join-slot-sep"></span>
+                <span class="join-slot"></span>
+                <span class="join-slot"></span>
+                <span class="join-slot"></span>
+              </div>
+              <input id="joinCodeInput" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABC234" required />
+            </div>
+            <p id="joinError" role="alert"></p>
+            <p class="join-tip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+              </svg>
+              <span>Ask your friend to open <strong>Co-op</strong> inside their room to get a code.</span>
+            </p>
+          </div>
+          <footer class="join-footer">
             <button type="button" id="cancelJoin">Cancel</button>
-            <button id="submitJoin" class="primary">Join</button>
+            <button id="submitJoin" class="primary">
+              <span>Join room</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </button>
           </footer>
         </form>
       </section>
@@ -263,27 +425,7 @@
         </div>
       </section>
 
-      <form id="settings" hidden>
-        <div id="fields">
-          <h1 id="panelTitle">New room</h1>
-          <label>Room name<input id="name" required maxlength="48" placeholder="Reading nook" /></label>
-          <label id="sizeLabel">Size<select id="size"></select></label>
-          <div class="surface">
-            <label>Floor<select id="floorTexture"></select></label>
-            <input type="color" id="floorColor" aria-label="Floor color" />
-          </div>
-          <div class="surface">
-            <label>Walls<select id="wallTexture"></select></label>
-            <input type="color" id="wallColor" aria-label="Wall color" />
-          </div>
-          <label>Lighting<select id="lighting"></select></label>
-          <p id="saveError" role="alert"></p>
-        </div>
-        <footer>
-          <button type="button" id="cancel">Cancel</button>
-          <button id="save" class="primary">Create</button>
-        </footer>
-      </form>
+      <template id="roomSettingsMount"></template>
       <p id="fatal" role="alert" hidden></p>
     </main>
     <script type="module" src="/src/main.ts"></script>

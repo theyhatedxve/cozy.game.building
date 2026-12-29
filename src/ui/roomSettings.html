@@ -1,0 +1,34 @@
+<form id="settings" hidden>
+  <div id="fields">
+    <h1 id="panelTitle">New room</h1>
+    <label>Room name<input id="name" required maxlength="48" placeholder="Reading nook" /></label>
+    <label id="sizeLabel">Size<select id="size" aria-describedby="sizeFloorHint"></select></label>
+    <label id="upperFloorLabel" hidden>Second floor<select id="upperFloorPlan"></select></label>
+    <div id="balconyControls" hidden>
+      <label>Balcony wall<select id="balconyWall">
+        <option value="2">Front</option><option value="1">Left</option>
+        <option value="0">Back</option><option value="3">Right</option>
+      </select></label>
+      <label>Position along wall<input id="balconyPosition" type="range" min="0" max="100" step="5" /></label>
+    </div>
+    <p id="sizeFloorHint" hidden>Switch between available floors in Build Mode.</p>
+    <div class="surface">
+      <label>Background<select id="roomBackground"></select></label>
+      <input type="color" id="backgroundColor" aria-label="Background color" hidden />
+    </div>
+    <div class="surface">
+      <label>Floor<select id="floorTexture"></select></label>
+      <input type="color" id="floorColor" aria-label="Floor color" />
+    </div>
+    <div class="surface">
+      <label>Walls<select id="wallTexture"></select></label>
+      <input type="color" id="wallColor" aria-label="Wall color" />
+    </div>
+    <label>Lighting<select id="lighting"></select></label>
+    <p id="saveError" role="alert"></p>
+  </div>
+  <footer>
+    <button type="button" id="cancel">Cancel</button>
+    <button id="save" class="primary">Create</button>
+  </footer>
+</form>

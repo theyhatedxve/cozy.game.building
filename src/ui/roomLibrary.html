@@ -1,0 +1,26 @@
+<dialog id="roomsDialog" class="home-library" aria-labelledby="roomsTitle">
+  <header class="home-library-heading">
+    <div class="home-library-title-row">
+      <h2 id="roomsTitle">My rooms</h2>
+      <span id="roomsCount" class="home-library-count" aria-hidden="true"></span>
+    </div>
+    <form method="dialog"><button id="closeRooms" type="submit" aria-label="Close rooms">✕</button></form>
+  </header>
+  <p id="notice" role="status"></p>
+  <div id="cards"></div>
+</dialog>
+<template id="card">
+  <article class="home-room-card">
+    <div class="home-room-media">
+      <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%23253930'/%3E%3C/svg%3E" alt="" />
+      <div class="home-room-badges"></div>
+    </div>
+    <div class="home-room-body">
+      <div class="home-room-info">
+        <h3></h3>
+        <p></p>
+      </div>
+      <button class="home-resume-btn">Resume</button>
+    </div>
+  </article>
+</template>

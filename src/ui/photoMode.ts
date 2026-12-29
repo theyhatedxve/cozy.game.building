@@ -6,6 +6,8 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
   const hud = document.querySelector<HTMLElement>('#photoHud')!;
   const exitBtn = document.querySelector<HTMLButtonElement>('#exitPhotoMode')!;
   const captureBtn = document.querySelector<HTMLButtonElement>('#captureShot')!;
+  const diorama = document.querySelector<HTMLButtonElement>('#photoDiorama')!;
+  const foregroundToggle = document.querySelector<HTMLButtonElement>('#photoForeground')!;
   const review = document.querySelector<HTMLElement>('#captureReview')!;
   const shotImg = document.querySelector<HTMLImageElement>('#capturedImage')!;
   const shotStatus = document.querySelector<HTMLElement>('#captureStatus')!;
@@ -21,6 +23,7 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
   function exit() {
     if (!active) return;
     active = false;
+    view.setPhotoView(null);
     capturedDataUrl = '';
     hud.hidden = true;
     review.hidden = true;
@@ -31,6 +34,19 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
   }
 
   exitBtn.onclick = exit;
+  diorama.onclick = () => {
+    const enabled = diorama.getAttribute('aria-pressed') !== 'true';
+    diorama.setAttribute('aria-pressed', String(enabled));
+    view.setPhotoView(enabled ? 'diorama' : 'scene');
+    playSfx('click');
+  };
+
+  foregroundToggle.onclick = () => {
+    const hide = foregroundToggle.getAttribute('aria-pressed') !== 'true';
+    foregroundToggle.setAttribute('aria-pressed', String(hide));
+    view.setPhotoHideForeground(hide);
+    playSfx('click');
+  };
 
   captureBtn.onclick = () => {
     if (!active) return;
@@ -65,6 +81,7 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
   };
 
   return {
+    exit,
     isActive: () => active,
     handleBack(): boolean {
       if (!active) return false;
@@ -78,6 +95,10 @@ export function createPhotoMode(view: ReturnType<typeof showRoom>) {
     },
     open(roomName: string, restorePrevView: () => void) {
       active = true;
+      diorama.setAttribute('aria-pressed', 'false');
+      foregroundToggle.setAttribute('aria-pressed', 'false');
+      view.setPhotoHideForeground(false);
+      view.setPhotoView('scene');
       roomSlug = roomName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cozy-room';
       onRestore = restorePrevView;
       overlayLabels.hidden = true;

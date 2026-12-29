@@ -3,6 +3,7 @@ import {
   type CatalogId, type Category,
 } from '../furniture/catalog';
 import type { Room } from '../state/room';
+import { CATEGORY_ICONS, ITEM_ICONS, UI_ICONS } from './catalogIcons';
 
 export function createCatalogPanel(callbacks: {
   onPickCatalog(type: CatalogId): void;
@@ -14,36 +15,158 @@ export function createCatalogPanel(callbacks: {
   const itemsEl = document.querySelector<HTMLElement>('#catItems')!;
   const itemSelect = document.querySelector<HTMLSelectElement>('#itemSelect')!;
 
-  let activeCategory: Category = 'seating';
+  // Insert a sleek compact search input into the panel (hidden until search icon is clicked).
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'cat-search-bar';
+  searchWrap.hidden = true;
 
-  function renderCatalog() {
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.id = 'catalogSearch';
+  searchInput.placeholder = 'Search items…';
+  searchInput.setAttribute('aria-label', 'Search catalog items');
+  searchInput.autocomplete = 'off';
+
+  const clearSearch = document.createElement('button');
+  clearSearch.type = 'button';
+  clearSearch.className = 'cat-search-clear';
+  clearSearch.setAttribute('aria-label', 'Close search');
+  clearSearch.innerHTML = UI_ICONS.close;
+
+  searchWrap.append(searchInput, clearSearch);
+  panel.insertBefore(searchWrap, itemsEl);
+
+  let viewMode: 'categories' | 'items' = 'categories';
+  let activeCategory: Category = 'seating';
+  let query = '';
+
+  function renderTabs() {
     tabsEl.replaceChildren();
+
+    // Top row: Search icon sticker tile
+    const searchTile = document.createElement('button');
+    searchTile.type = 'button';
+    searchTile.className = 'cat-sticker cat-util-tile';
+    searchTile.title = 'Search items';
+    searchTile.setAttribute('aria-label', 'Search items');
+    searchTile.setAttribute('aria-expanded', String(!searchWrap.hidden));
+    searchTile.innerHTML = `${UI_ICONS.search}<span>Search</span>`;
+    searchTile.onclick = () => {
+      const opening = searchWrap.hidden;
+      searchWrap.hidden = !opening;
+      searchTile.setAttribute('aria-expanded', String(opening));
+      if (opening) {
+        viewMode = 'items';
+        panel.dataset.mode = 'search';
+        renderItems();
+        requestAnimationFrame(() => searchInput.focus());
+      } else {
+        query = '';
+        searchInput.value = '';
+        viewMode = 'categories';
+        panel.dataset.mode = 'categories';
+        renderCatalog();
+      }
+    };
+    tabsEl.append(searchTile);
+
     for (const cat of CATEGORIES) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
-      const active = cat.id === activeCategory;
-      btn.className = active ? 'primary' : '';
-      btn.setAttribute('aria-selected', String(active));
-      btn.textContent = cat.label;
+      const active = viewMode === 'items' && cat.id === activeCategory && !query;
+      btn.className = `cat-sticker${active ? ' primary' : ''}`;
+      btn.setAttribute('aria-selected', String(cat.id === activeCategory));
+      btn.setAttribute('aria-label', cat.label);
+      btn.title = cat.label;
+      const shortLabel = cat.label.split(' ')[0];
+      btn.innerHTML = `${CATEGORY_ICONS[cat.id]}<span>${shortLabel}</span>`;
       btn.onclick = () => {
         activeCategory = cat.id;
+        query = '';
+        searchInput.value = '';
+        searchWrap.hidden = true;
+        viewMode = 'items';
+        panel.dataset.mode = 'items';
         renderCatalog();
       };
       tabsEl.append(btn);
     }
+  }
 
+  function renderItems() {
     itemsEl.replaceChildren();
-    for (const entry of Object.values(catalog)) {
-      if (entry.category !== activeCategory) continue;
+
+    const q = query.trim().toLowerCase();
+    // When viewing a category (not searching), show the crisp back arrow sticker tile first.
+    if (!q) {
+      const backTile = document.createElement('button');
+      backTile.type = 'button';
+      backTile.className = 'cat-sticker cat-back-tile';
+      backTile.title = 'Back to categories';
+      backTile.setAttribute('aria-label', 'Back to categories');
+      backTile.innerHTML = UI_ICONS.back;
+      backTile.onclick = () => {
+        viewMode = 'categories';
+        searchWrap.hidden = true;
+        query = '';
+        searchInput.value = '';
+        panel.dataset.mode = 'categories';
+        renderCatalog();
+      };
+      itemsEl.append(backTile);
+    }
+
+    const entries = Object.values(catalog).filter(entry => {
+      if (q) {
+        return entry.label.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q);
+      }
+      return entry.category === activeCategory;
+    });
+
+    if (entries.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'cat-empty';
+      empty.textContent = 'No matching items';
+      itemsEl.append(empty);
+      return;
+    }
+
+    for (const entry of entries) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.catalog = entry.id;
-      btn.textContent = entry.label;
+      btn.className = 'cat-sticker cat-item-tile';
+      btn.title = entry.label;
+      btn.setAttribute('aria-label', entry.label);
+      btn.innerHTML = `${ITEM_ICONS[entry.id]}<span>${entry.label}</span>`;
       btn.onclick = () => callbacks.onPickCatalog(entry.id);
       itemsEl.append(btn);
     }
   }
+
+  function renderCatalog() {
+    panel.dataset.mode = searchWrap.hidden ? viewMode : 'search';
+    renderTabs();
+    renderItems();
+  }
+
+  searchInput.oninput = () => {
+    query = searchInput.value;
+    if (query.trim()) {
+      viewMode = 'items';
+      panel.dataset.mode = 'search';
+    }
+    renderItems();
+  };
+
+  clearSearch.onclick = () => {
+    query = '';
+    searchInput.value = '';
+    searchWrap.hidden = true;
+    viewMode = 'categories';
+    renderCatalog();
+  };
 
   function updateRoomItems(room: Room | null, selectedId: string | null) {
     itemSelect.replaceChildren(new Option(`Room items (${room?.items.length ?? 0})`, ''));
@@ -61,17 +184,22 @@ export function createCatalogPanel(callbacks: {
   };
 
   openBtn.onclick = () => {
-    panel.hidden = !panel.hidden;
-    openBtn.setAttribute('aria-expanded', String(!panel.hidden));
+    panel.hidden = false;
+    openBtn.setAttribute('aria-expanded', 'true');
+    renderCatalog();
   };
 
   renderCatalog();
 
   return {
-    isOpen: () => !panel.hidden,
+    isOpen: () => viewMode === 'items' || !searchWrap.hidden,
     close() {
-      panel.hidden = true;
-      openBtn.setAttribute('aria-expanded', 'false');
+      // Return to category preview rail instead of hiding the middle-left dock
+      query = '';
+      searchInput.value = '';
+      searchWrap.hidden = true;
+      viewMode = 'categories';
+      renderCatalog();
     },
     updateRoomItems,
   };

@@ -1,36 +1,37 @@
+import { approachStairs } from '../state/stairWalk';
 import { getCatalogItem } from '../furniture/catalog';
 import { loadCharacter, loadCheckpoint, saveCheckpoint } from '../local/player';
 import { save } from '../local/rooms';
+import { toggleDivisionDoor } from '../scene/divisionDoors';
 import type { showRoom } from '../scene/view';
 import type { CameraViewMode } from '../state/character';
 import type { Room } from '../state/room';
+import { floorCheckpointKey, roomOnFloor, type RoomFloor } from '../state/roomFloors';
 import type { createCoopSession } from '../state/session';
 import {
-  findClearFloor, findExitPoint, nearestWalkPrompt,
-  spotWorldPose, sweepPlayer, type ActivePose, type WalkPrompt,
+  canKeepWalkPlan, findClearFloor, findExitPoint,
+  spotWorldPose, stepRelative, type ActivePose, type WalkPrompt,
 } from '../state/walk';
 import { playSfx } from './sound';
+import { createWalkHud } from './walkHud';
 import { bindWalkInputs } from './walkInput';
-
-const WALK_SPEED = 2.1;
 
 export function walkController(
   canvas: HTMLCanvasElement,
   view: ReturnType<typeof showRoom>,
   session: ReturnType<typeof createCoopSession>,
 ) {
-  const hud = document.querySelector<HTMLElement>('#walkHud')!;
-  const exitBtn = document.querySelector<HTMLButtonElement>('#exitWalk')!;
-  const noticeEl = document.querySelector<HTMLElement>('#walkNotice')!;
-  const viewBtn = document.querySelector<HTMLButtonElement>('#toggleView')!;
-  const actionBtn = document.querySelector<HTMLButtonElement>('#walkAction')!;
+  const { hud, exitBtn, noticeEl, viewBtn, actionBtn, sync } = createWalkHud();
 
   let active = false;
   let owner = '';
   let room: Room | null = null;
+  let floor: RoomFloor = 1;
   let cameraMode: CameraViewMode = 'third';
   let pitch = 0;
   let walkPhase = 0;
+  let climb: Exclude<ReturnType<typeof approachStairs>, 'blocked'>;
+  const editBtn = document.querySelector<HTMLButtonElement>('#toggleWalkEdit')!;
   let safeStanding = { x: 0, z: 0 };
   let pose: ActivePose = { kind: 'stand', x: 0, y: 0, z: 0, facing: 0 };
   let heldClaim: { itemId: string; slot: 1 | 2 } | null = null;
@@ -39,11 +40,12 @@ export function walkController(
   let lastFrame = 0;
   let lastCheckpointSave = 0;
   let onExitWalk: ((updatedRoom: Room, guidance?: string) => void) | null = null;
+  const broadcastMotion = () => session.broadcastMotion({ ...pose, floor });
 
   function persistCheckpoint() {
     if (!active || !owner || !room) return;
     lastCheckpointSave = performance.now();
-    void saveCheckpoint(owner, room.id, {
+    void saveCheckpoint(owner, floorCheckpointKey(room.id, floor), {
       x: safeStanding.x,
       z: safeStanding.z,
       facing: pose.facing,
@@ -64,44 +66,62 @@ export function walkController(
     return session.isActive() && session.getClaims().some(c => c.itemId === itemId && c.slot === slot && c.userId !== owner);
   }
 
-  function syncHud() {
-    const viewLabel = cameraMode === 'third' ? 'View: Third person' : 'View: First person';
-    if (viewBtn.textContent !== viewLabel) viewBtn.textContent = viewLabel;
-    currentPrompt = room ? nearestWalkPrompt(room, pose, isPartnerOccupying) : null;
-    if (actionBtn.hidden !== !currentPrompt) actionBtn.hidden = !currentPrompt;
-    if (currentPrompt && actionBtn.textContent !== currentPrompt.label) actionBtn.textContent = currentPrompt.label;
-  }
+  const syncHud = () => { currentPrompt = sync(room, { ...pose, floor }, cameraMode, isPartnerOccupying); };
 
-  function stepRelative(vx: number, vy: number, dist: number): number {
+  function move(vx: number, vy: number, dist: number): number {
     if (!room || pose.kind !== 'stand') return 0;
-    const fwdX = Math.sin(pose.facing);
-    const fwdZ = Math.cos(pose.facing);
-    const rightX = -Math.cos(pose.facing);
-    const rightZ = Math.sin(pose.facing);
-    const [nx, nz] = sweepPlayer(
-      room, pose.x, pose.z,
-      (fwdX * vy + rightX * vx) * dist,
-      (fwdZ * vy + rightZ * vx) * dist,
-    );
+    if (!climb && !busyAction && hud.dataset.povEdit !== 'true') {
+      const route = approachStairs(room, floor, pose, vx, vy, dist);
+      if (route === 'blocked') {
+        noticeEl.textContent = 'The other landing is blocked. Clear it in Build Mode.';
+        return 0;
+      }
+      climb = route;
+      if (climb) {
+        persistCheckpoint();
+        noticeEl.textContent = '';
+      }
+    }
+    if (climb) {
+      const { moved, floor: next, ...position } = climb.advance(vx, vy, dist);
+      pose = { ...pose, ...position };
+      editBtn.disabled = position.climbing;
+      if (!position.climbing) {
+        climb = undefined;
+        safeStanding = { x: pose.x, z: pose.z };
+        if (next !== floor) {
+          floor = next;
+          room = roomOnFloor(room, 2);
+          view.switchWalkFloor(room, floor);
+          view.syncPartner(session.getPartner(), session.getPartnerPose());
+          noticeEl.textContent = 'Floor ' + floor;
+          persistCheckpoint();
+        }
+      }
+      broadcastMotion();
+      return moved;
+    }
+    const [nx, nz] = stepRelative(room, pose, vx, vy, dist);
     const moved = Math.hypot(nx - pose.x, nz - pose.z);
     pose = { ...pose, x: nx, z: nz };
     safeStanding = { x: nx, z: nz };
-    session.broadcastMotion(pose);
+    broadcastMotion();
     return moved;
   }
 
   const input = bindWalkInputs(canvas, {
     isActive: () => active && !hud.hidden,
+    canJump: () => !climb && hud.dataset.povEdit !== 'true' && !busyAction && pose.kind === 'stand',
     onLook(deltaYaw, deltaPitch) {
       pose.facing += deltaYaw;
       pitch = Math.max(-0.95, Math.min(0.95, pitch + deltaPitch));
       persistCheckpoint();
-      session.broadcastMotion(pose);
+      broadcastMotion();
       view.updateWalk(pose, pitch, cameraMode, walkPhase);
     },
     onStepTap(vx, vy) {
       if (!active || !room || pose.kind !== 'stand') return;
-      stepRelative(vx, vy, 0.34);
+      move(vx, vy, 0.34);
       persistCheckpoint();
       syncHud();
       view.updateWalk(pose, pitch, cameraMode, walkPhase);
@@ -122,10 +142,17 @@ export function walkController(
 
   let busyAction = false;
   actionBtn.onclick = async () => {
-    if (busyAction || !active || !room || !currentPrompt) return;
+    if (busyAction || input.jumping || !active || !room || !currentPrompt) return;
     busyAction = true;
     try {
     const prompt = currentPrompt;
+    if (prompt.kind === 'door') {
+      if (!toggleDivisionDoor(prompt.key, prompt.direction, view.redrawDoor)) return;
+      playSfx('click');
+      view.reachDoor(prompt.x, prompt.z);
+      syncHud();
+      return;
+    }
     if (prompt.kind === 'stand') {
       if (prompt.spot) {
         const exitPt = findExitPoint(room, prompt.item, prompt.spot, safeStanding.x, safeStanding.z);
@@ -141,7 +168,7 @@ export function walkController(
       releaseOccupancy();
       playSfx('click');
       noticeEl.textContent = '';
-      session.broadcastMotion(pose);
+      broadcastMotion();
       persistCheckpoint();
     } else if ((prompt.kind === 'sit' || prompt.kind === 'lie') && prompt.spot) {
       let chosenSpot = prompt.spot;
@@ -176,17 +203,17 @@ export function walkController(
       };
       playSfx('pop');
       noticeEl.textContent = '';
-      session.broadcastMotion(pose);
+      broadcastMotion();
       persistCheckpoint();
     } else if (prompt.kind === 'lamp') {
       const nextItems = room.items.map(i => (i.id === prompt.item.id ? { ...i, lampOn: !i.lampOn } : i));
-      const nextRoom = { ...room, items: nextItems };
+      const nextRoom = roomOnFloor({ ...room, items: nextItems }, floor);
       if (session.isActive()) {
         const res = await session.commitEdit('lamp', prompt.item.id, nextRoom);
-        room = res.room;
+        room = roomOnFloor(res.room, floor);
         if (!res.ok) noticeEl.textContent = res.reason ?? 'Could not toggle shared lamp.';
       } else {
-        room = await save(owner, nextRoom);
+        room = roomOnFloor(await save(owner, nextRoom), floor);
       }
       playSfx('click');
       view.updateItems(room);
@@ -203,40 +230,33 @@ export function walkController(
     if (!active || !room) return;
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const { moveX, moveY, turnDelta } = input.readAxes(dt);
-    pose.facing += turnDelta;
-
-    const mag = Math.hypot(moveX, moveY);
-    if (pose.kind === 'stand' && mag > 0.04) {
-      const moved = stepRelative(moveX / Math.max(1, mag), moveY / Math.max(1, mag), WALK_SPEED * dt);
-      if (moved > 1e-4 && !reduced) walkPhase += moved * 5.2;
-      if (now - lastCheckpointSave > 1000) persistCheckpoint();
-    } else {
-      walkPhase = 0;
-    }
-
+    const movement = input.advance(pose, now, dt, move);
+    walkPhase = movement.phase;
+    if (!climb && movement.moving && now - lastCheckpointSave > 1000) persistCheckpoint();
+    if (movement.broadcastJump) broadcastMotion();
     syncHud();
     view.updateWalk(pose, pitch, cameraMode, walkPhase);
     rafId = requestAnimationFrame(tick);
   }
 
-  function exit(guidance?: string) {
+  function exit(guidance?: string, updatedPlan?: Room) {
     if (!active || !room) return;
     releaseOccupancy();
-    if (pose.kind !== 'stand') {
+    if (climb || pose.kind !== 'stand') {
+      climb = undefined;
+      editBtn.disabled = false;
       pose = { kind: 'stand', x: safeStanding.x, y: 0, z: safeStanding.z, facing: pose.facing };
     }
-    session.broadcastMotion(pose);
+    broadcastMotion();
     persistCheckpoint();
     active = false;
     cancelAnimationFrame(rafId);
     input.reset();
     hud.hidden = true;
-    const finalRoom = room;
+    const finalRoom = updatedPlan ?? room;
     const cb = onExitWalk;
     onExitWalk = null;
-    view.exitWalk(finalRoom);
+    if (!updatedPlan) view.exitWalk(finalRoom);
     cb?.(finalRoom, guidance);
   }
 
@@ -244,25 +264,38 @@ export function walkController(
 
   return {
     isActive: () => active,
+    currentFloor: () => floor,
     exit: () => exit(),
     applySharedUpdate(updated: Room) {
-      if (!active) return;
-      room = updated;
+      if (!active || !room) return;
+      const nextPlan = roomOnFloor(updated, floor);
+      if (!canKeepWalkPlan(room, nextPlan, floor, safeStanding)) {
+        exit('The room layout changed. Review it in Build Mode.', nextPlan);
+        return;
+      }
+      if (climb && !climb.stillValid(nextPlan)) {
+        climb = undefined;
+        editBtn.disabled = false;
+        pose = { kind: 'stand', ...safeStanding, y: 0, facing: pose.facing };
+        broadcastMotion();
+      }
+      room = nextPlan;
       view.updateItems(room);
       syncHud();
     },
-    async enter(activeOwner: string, activeRoom: Room, onExit: (r: Room, guidance?: string) => void) {
+    async enter(activeOwner: string, activeRoom: Room, onExit: (r: Room, floor: RoomFloor, guidance?: string) => void, nextFloor: RoomFloor = 1) {
       owner = activeOwner;
-      room = activeRoom;
-      onExitWalk = onExit;
+      floor = nextFloor;
+      room = roomOnFloor(activeRoom, floor);
+      onExitWalk = (updated, guidance) => onExit(roomOnFloor(updated, floor), floor, guidance);
 
       const [appearance, cp] = await Promise.all([
         loadCharacter(owner),
-        loadCheckpoint(owner, room.id),
+        loadCheckpoint(owner, floorCheckpointKey(room.id, floor)),
       ]);
       const clear = findClearFloor(room, cp?.x ?? 0, cp?.z ?? 0);
       if (!clear) {
-        onExit(room, 'No clear floor space to walk. Move or delete furniture first.');
+        onExitWalk(room, 'No clear floor space to walk. Move or delete furniture first.');
         return;
       }
 
@@ -271,13 +304,14 @@ export function walkController(
       safeStanding = { x: clear.x, z: clear.z };
       pose = { kind: 'stand', x: clear.x, y: 0, z: clear.z, facing: cp?.facing ?? 0 };
       walkPhase = 0;
+      input.reset();
       noticeEl.textContent = cp && clear.moved ? 'Moved to nearest clear floor.' : '';
 
       active = true;
       hud.hidden = false;
       session.setPlayerMode('walk');
-      view.enterWalk(room, appearance);
-      session.broadcastMotion(pose);
+      view.enterWalk(room, appearance, floor);
+      broadcastMotion();
       persistCheckpoint();
       syncHud();
       view.updateWalk(pose, pitch, cameraMode, 0);

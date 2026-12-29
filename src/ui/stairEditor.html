@@ -1,0 +1,14 @@
+<dialog id="stairEditor" class="modalCard" aria-labelledby="stairTitle">
+  <form>
+    <h2 id="stairTitle">Staircase</h2>
+    <label>Style<select id="stairStyle"></select></label>
+    <label>Left / right<input type="range" id="stairX" step="0.01" /></label>
+    <label id="stairDepth">Back / front<input type="range" id="stairZ" step="0.01" /></label>
+    <p id="loftStairHint" hidden>Loft stairs slide along the loft edge.</p>
+    <p id="stairError" role="alert"></p>
+    <footer>
+      <button type="button" id="cancelStair">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </footer>
+  </form>
+</dialog>

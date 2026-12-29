@@ -1,5 +1,10 @@
+import { JUMP_MS, RUN_STRIDE, WALK_STRIDE, type ActivePose } from '../state/walk';
+import { prefersReducedMotion } from '../scene/viewPreferences';
+import { loadPreferences } from '../state/preferences';
+
 export interface WalkInputBindings {
   isActive(): boolean;
+  canJump(): boolean;
   onLook(deltaYaw: number, deltaPitch: number): void;
   onStepTap(vx: number, vy: number): void;
 }
@@ -10,7 +15,25 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
   const lookLeft = document.querySelector<HTMLButtonElement>('#lookLeft')!;
   const lookRight = document.querySelector<HTMLButtonElement>('#lookRight')!;
 
+  const pace = document.createElement('div');
+  pace.className = 'walk-pace';
+  pace.innerHTML = `
+    <button type="button" aria-pressed="false" aria-keyshortcuts="Shift">Run</button>
+    <button type="button" aria-keyshortcuts="Space">Jump</button>`;
+  const [run, jump] = pace.querySelectorAll('button');
+  document.querySelector('#walkAction')!.after(pace);
+  run.onclick = () => run.setAttribute('aria-pressed', String(run.getAttribute('aria-pressed') !== 'true'));
+  let jumpStart: number | undefined;
+  let phase = 0;
+  let reduced = false;
+  function startJump() {
+    if (!hooks.isActive() || !hooks.canJump() || jumpStart !== undefined) return;
+    jumpStart = performance.now();
+  }
+  jump.onclick = startJump;
+
   let stickVec: [number, number] = [0, 0];
+  let heldSince = 0;
   let buttonVec: [number, number] = [0, 0];
   const keys = new Set<string>();
   let stickPointer: number | null = null;
@@ -53,10 +76,13 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
 
   function bindDpad(selector: string, vx: number, vy: number) {
     const btn = document.querySelector<HTMLButtonElement>(selector)!;
-    btn.addEventListener('pointerdown', () => { buttonVec = [vx, vy]; });
+    btn.addEventListener('pointerdown', () => { heldSince = performance.now(); buttonVec = [vx, vy]; });
     btn.addEventListener('pointerup', () => { buttonVec = [0, 0]; });
     btn.addEventListener('pointerleave', () => { buttonVec = [0, 0]; });
-    btn.addEventListener('click', () => hooks.onStepTap(vx, vy));
+    btn.addEventListener('pointercancel', () => { buttonVec = [0, 0]; });
+    btn.addEventListener('click', event => {
+      if (!event.detail || performance.now() - heldSince < 150) hooks.onStepTap(vx, vy);
+    });
   }
   bindDpad('#stepFwd', 0, 1);
   bindDpad('#stepBack', 0, -1);
@@ -74,7 +100,8 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
     const dx = e.clientX - lookPrev[0];
     const dy = e.clientY - lookPrev[1];
     lookPrev = [e.clientX, e.clientY];
-    hooks.onLook(-dx * 0.007, -dy * 0.006);
+    const sens = loadPreferences().sensitivity / 100;
+    hooks.onLook(-dx * 0.007 * sens, -dy * 0.006 * sens);
   });
   function releaseLook(e: PointerEvent) {
     if (e.pointerId === lookPointer) lookPointer = null;
@@ -86,12 +113,24 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
   lookRight.onclick = () => hooks.onLook(-Math.PI / 6, 0);
 
   window.addEventListener('keydown', e => {
-    if (hooks.isActive()) keys.add(e.code);
+    if (!hooks.isActive() || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (!e.repeat) startJump();
+    }
+    keys.add(e.code);
   });
   window.addEventListener('keyup', e => keys.delete(e.code));
 
+  window.addEventListener('blur', () => keys.clear());
+
   return {
+    get jumping() { return jumpStart !== undefined; },
     reset() {
+      jumpStart = undefined;
+      phase = 0;
+      reduced = prefersReducedMotion(loadPreferences().motion);
+      run.setAttribute('aria-pressed', 'false');
       keys.clear();
       stickVec = [0, 0];
       buttonVec = [0, 0];
@@ -99,7 +138,7 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
       stickPointer = null;
       lookPointer = null;
     },
-    readAxes(dt: number): { moveX: number; moveY: number; turnDelta: number } {
+    advance(pose: ActivePose, now: number, dt: number, move: (x: number, y: number, dist: number) => number) {
       let turnDelta = 0;
       if (keys.has('ArrowLeft')) turnDelta += 1.8 * dt;
       if (keys.has('ArrowRight')) turnDelta -= 1.8 * dt;
@@ -109,7 +148,23 @@ export function bindWalkInputs(canvas: HTMLCanvasElement, hooks: WalkInputBindin
       if (keys.has('KeyS') || keys.has('ArrowDown')) moveY -= 1;
       if (keys.has('KeyA')) moveX -= 1;
       if (keys.has('KeyD')) moveX += 1;
-      return { moveX, moveY, turnDelta };
+      const running = run.getAttribute('aria-pressed') === 'true' || keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const standing = pose.kind === 'stand';
+      const wasJumping = jumpStart !== undefined;
+      if (jumpStart !== undefined && now - jumpStart >= JUMP_MS) jumpStart = undefined;
+      pose.jump = jumpStart === undefined ? 0 : Math.max(0, (now - jumpStart) / JUMP_MS);
+      pose.running = standing && running;
+      if (run.disabled !== !standing) run.disabled = !standing;
+      const canJump = standing && jumpStart === undefined && hooks.canJump();
+      if (jump.disabled !== !canJump) jump.disabled = !canJump;
+      pose.facing += turnDelta;
+
+      const magnitude = Math.hypot(moveX, moveY);
+      const moving = standing && magnitude > 0.04;
+      const scale = Math.max(1, magnitude);
+      const distance = moving ? move(moveX / scale, moveY / scale, (running ? 3.65 : 2.1) * dt) : 0;
+      phase = distance > 1e-4 && !reduced ? phase + distance * (running ? RUN_STRIDE : WALK_STRIDE) : 0;
+      return { phase, moving, broadcastJump: wasJumping && !moving };
     },
   };
 }
