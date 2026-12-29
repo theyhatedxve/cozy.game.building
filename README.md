@@ -8,7 +8,7 @@ Sign in once online, create named rooms, then reopen and edit them offline. Each
 
 1. Install `android/app/build/outputs/apk/debug/app-debug.apk` over the Phase 0 debug build. The package is `com.devdeybos.cozyroom.debug`.
 2. Tap **Create account**, enter an email and password, then submit. If confirmation is required, open the email link, return to the app and sign in. Check the Supabase Site URL if the confirmation page leads to localhost.
-3. Choose **New room** and enter a name. Scroll the panel for size, floor, walls and lighting. Choose **Create** to save the room. Small is 4 × 3 m, Medium is 5 × 4 m and Large is 7 × 6 m.
+3. Choose **New room** and enter a name. Choose Small (8 × 6 m), Medium (10 × 8 m), Large (14 × 12 m), or Extra Large (25 × 22 m). Medium, Large, and Extra Large offer **Second floor** options for Off, a half-depth Loft, or a full floor with a 2 m balcony. Use **Floor 1 / Floor 2** in Build Mode to decorate. In **Walk Mode**, approach the stairs and tap **Go upstairs** or **Go downstairs**. Turning off Floor 2 keeps its furnishings.
 4. Drag to orbit through all four corners. Pinch to zoom, pan with two fingers and use **Reset view** to return to the initial angle. **Finishes & light** previews changes. Save commits them and Cancel restores the previous room.
 5. Force-stop the app, enable airplane mode, reopen and tap **Resume**. Check the room name, finishes, colors and lighting. Sign out and check that another account sees only its own rooms.
 
