@@ -25,9 +25,18 @@ function start() {
   const view = showRoom(canvas);
   const session = createCoopSession();
   const settings = roomSettings(view, session);
-  const builder = buildEditor(view, session);
   const charEditor = characterEditor(canvas, view);
-  const walker = walkController(canvas, view, session);
+  const walker = walkController(canvas, view, session, wardrobeItemId => {
+    if (!activeOwner) return;
+    setPovEditMode(false);
+    builder.close();
+    walker.pauseForStudio();
+    void charEditor.open(activeOwner, () => {
+      void syncProfile(activeOwner!);
+      void walker.resumeFromStudio(wardrobeItemId);
+    });
+  });
+  const builder = buildEditor(view, session, () => walker.getPose(), () => walker.refreshInventory());
   const joiner = createJoinDialog(session);
   document.documentElement.dataset.motion = loadPreferences().motion;
   const options = createOptionsDialog(prefs => {
@@ -114,17 +123,17 @@ function start() {
 
     async function resumeLocalRoom(room: Room, needsRecovery = false) {
       if (!needsRecovery || !navigator.onLine) {
-        await build(room, true);
+        await build(room, true, undefined, undefined, true);
         return;
       }
       const rec = await session.reconcileHostRoom(owner, room);
       const msg = rec.divergedCopy
         ? 'Cloud session changes were synced and your offline version was saved separately in My rooms.'
         : undefined;
-      await build(rec.room, true, msg);
+      await build(rec.room, true, msg, undefined, true);
     }
 
-    async function build(room: Room, reset = false, guidance?: string, initialPhotos?: Map<string, Blob>) {
+    async function build(room: Room, reset = false, guidance?: string, initialPhotos?: Map<string, Blob>, startInWalk = false) {
       photos.exit();
       if (!walker.isActive()) walkHud.hidden = true;
       if (currentRoom?.id !== room.id || !hasUpperFloor(room)) floor = 1;
@@ -175,8 +184,14 @@ function start() {
           view.setBuildCallbacks(null);
           floor = walkedFloor;
           void build(afterWalk, false, walkGuidance);
-        }, floor);
+        }, floor, updated => {
+          currentRoom = updated;
+        });
       };
+
+      if (startInWalk && !walker.isActive()) {
+        walkBtn.click();
+      }
 
       walkEditBtn.onclick = async () => {
         if (!walker.isActive() || !currentRoom) return;
@@ -184,12 +199,16 @@ function start() {
         if (!next) {
           setPovEditMode(false);
           builder.close();
+          if (walker.isActive()) walker.syncRoom(currentRoom);
           return;
         }
         setPovEditMode(true);
+        const liveRoom = walker.getRoom() ?? currentRoom;
+        currentRoom = liveRoom;
         const sessionPhotos = session.isActive() ? session.getPhotos() : undefined;
-        await builder.open(owner, currentRoom, false, updated => {
+        await builder.open(owner, liveRoom, false, updated => {
           currentRoom = updated;
+          if (walker.isActive()) walker.syncRoom(updated);
         }, sessionPhotos, walker.currentFloor(), true);
         view.setPovEdit(true);
       };
@@ -273,7 +292,7 @@ function start() {
     };
 
     add.onclick = () => {
-      startRoom = r => build(r, true);
+      startRoom = r => build(r, true, undefined, undefined, true);
       showHome = () => home();
       newRoomPicker.open();
     };

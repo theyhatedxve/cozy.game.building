@@ -1,16 +1,58 @@
 import {
-  BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, PointLight, SphereGeometry, type Texture,
+  BoxGeometry, type BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, PointLight, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { registerDivisionDoor } from '../scene/divisionDoors';
+import { registerAppliance } from '../scene/applianceEffects';
+import { registerDivisionDoor, registerWardrobeDoors } from '../scene/divisionDoors';
+import { registerDrawer } from '../scene/storageEffects';
+import { createShowerWaterRig, createSinkWaterRig, createTubWaterRig } from '../scene/waterEffects';
 import { buildGenericPlant, soilTexture } from '../scene/gardenPlant';
-import { registerLiveWindow } from '../scene/windowSky';
+import { createWindowGlassMaterial, registerLiveWindow } from '../scene/windowSky';
 import { getCatalogItem } from './catalog';
 import type { Room, RoomItem } from '../state/room';
 
 const WOOD = '#9c623e';
 const DARK_WOOD = '#65402a';
+// Shared stylized mirror glass texture (zero extra render passes, locked 60fps)
+let blurredMirrorTex: CanvasTexture | null = null;
+
+function getBlurredMirrorTexture(): CanvasTexture {
+  if (blurredMirrorTex) return blurredMirrorTex;
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext('2d')!;
+  // Soft cozy blurred interior reflection gradient (warm ceiling -> sage/cream room -> warm wood floor)
+  const bg = ctx.createLinearGradient(0, 0, 0, 128);
+  bg.addColorStop(0, '#d7e6ee');
+  bg.addColorStop(0.32, '#c8dce4');
+  bg.addColorStop(0.62, '#c3d2d3');
+  bg.addColorStop(0.82, '#bfa991');
+  bg.addColorStop(1, '#a78c72');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 128);
+  // Soft out-of-focus window light blob + diagonal glass sheen
+  const glow = ctx.createRadialGradient(42, 34, 4, 42, 34, 46);
+  glow.addColorStop(0, 'rgba(255,252,245,0.55)');
+  glow.addColorStop(1, 'rgba(255,252,245,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.moveTo(-10, 96);
+  ctx.lineTo(96, -10);
+  ctx.stroke();
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(26, 138);
+  ctx.lineTo(138, 26);
+  ctx.stroke();
+  blurredMirrorTex = new CanvasTexture(cv);
+  blurredMirrorTex.colorSpace = SRGBColorSpace;
+  return blurredMirrorTex;
+}
 const CREAM = '#f7eedc';
 const METAL = '#6c757d';
 const BRASS = '#d9b160';
@@ -20,6 +62,7 @@ export function buildFurnitureMesh(
   item: RoomItem,
   photoTexture?: Texture | null,
   lighting: Room['lighting'] = 'day',
+  options?: { omitLight?: boolean },
 ): Group {
   const group = new Group();
   group.name = item.id;
@@ -27,32 +70,46 @@ export function buildFurnitureMesh(
   if (!def) return group;
 
   const mats = new Map<string, MeshStandardMaterial>();
-  function mat(hex: string, roughness = 0.85, emissive = '#000000', emissiveIntensity = 0) {
-    const key = `${hex}:${roughness}:${emissive}:${emissiveIntensity}`;
+  function mat(hex: string, roughness = 0.85, emissive = '#000000', emissiveIntensity = 0, metalness = 0) {
+    const key = `${hex}:${roughness}:${emissive}:${emissiveIntensity}:${metalness}`;
     let m = mats.get(key);
     if (!m) {
-      m = new MeshStandardMaterial({ color: hex, roughness, emissive, emissiveIntensity });
+      m = new MeshStandardMaterial({ color: hex, roughness, emissive, emissiveIntensity, metalness });
       mats.set(key, m);
     }
     return m;
   }
 
-  function box(color: string, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.025) {
+  function box(color: string, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.025, roughness = 0.85, metalness = 0, parent: Group = group) {
     const geom = r > 0 ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 3, h / 3, d / 3)) : new BoxGeometry(w, h, d);
-    const mesh = new Mesh(geom, mat(color));
+    const mesh = new Mesh(geom, mat(color, roughness, '#000000', 0, metalness));
     mesh.position.set(x, y, z);
     mesh.castShadow = !def?.isRug;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
 
-  function cyl(color: string, rt: number, rb: number, h: number, x: number, y: number, z: number, seg = 14) {
-    const mesh = new Mesh(new CylinderGeometry(rt, rb, h, seg), mat(color));
+  // Stylized glossy mirror glass pane (zero extra render passes, locked 60fps)
+  function addMirrorPane(geom: BufferGeometry, x: number, y: number, z: number, parent: Group = group) {
+    const mirrorMat = new MeshStandardMaterial({
+      map: getBlurredMirrorTexture(),
+      roughness: 0.14,
+      metalness: 0.42,
+    });
+    const pane = new Mesh(geom, mirrorMat);
+    pane.position.set(x, y, z);
+    pane.userData.sharedMap = true;
+    parent.add(pane);
+    return pane;
+  }
+
+  function cyl(color: string, rt: number, rb: number, h: number, x: number, y: number, z: number, seg = 14, roughness = 0.85, metalness = 0, parent: Group = group) {
+    const mesh = new Mesh(new CylinderGeometry(rt, rb, h, seg), mat(color, roughness, '#000000', 0, metalness));
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
 
@@ -62,6 +119,160 @@ export function buildFurnitureMesh(
         box(color, thick, h, thick, sx * (w / 2 - thick), h / 2, sz * (d / 2 - thick), 0.015);
       }
     }
+  }
+
+  function taperedLegs(color: string, lw: number, ld: number, lh: number, topR = 0.024, botR = 0.015, inset = 0.06) {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        cyl(color, topR, botR, lh, sx * (lw / 2 - inset), lh / 2, sz * (ld / 2 - inset), 10);
+      }
+    }
+  }
+
+  // Recessed 3D shaker cabinet door with outer stiles/rails, inset panel & sculpted hardware
+  function shakerDoor(
+    frameColor: string,
+    panelColor: string,
+    dw: number,
+    dh: number,
+    x: number,
+    y: number,
+    z: number,
+    handle: 'left' | 'right' | 'top-left' | 'top-right' | 'center' | 'none' = 'right',
+    handleColor = BRASS,
+    depth = 0.024,
+    parent: Group = group,
+  ) {
+    const rail = Math.min(0.042, dw * 0.16, dh * 0.16);
+    // Inset backing panel (slightly recessed behind frame)
+    box(panelColor, Math.max(0.02, dw - rail * 1.4), Math.max(0.02, dh - rail * 1.4), depth * 0.55, x, y, z - depth * 0.18, 0.004, 0.85, 0, parent);
+    // Top & bottom rails
+    box(frameColor, dw, rail, depth, x, y + dh / 2 - rail / 2, z, 0.006, 0.85, 0, parent);
+    box(frameColor, dw, rail, depth, x, y - dh / 2 + rail / 2, z, 0.006, 0.85, 0, parent);
+    // Left & right stiles
+    const stileH = Math.max(0.02, dh - rail * 2 + 0.004);
+    box(frameColor, rail, stileH, depth, x - dw / 2 + rail / 2, y, z, 0.006, 0.85, 0, parent);
+    box(frameColor, rail, stileH, depth, x + dw / 2 - rail / 2, y, z, 0.006, 0.85, 0, parent);
+    if (handle === 'none') return;
+    const isTop = handle === 'top-left' || handle === 'top-right';
+    const hx = handle === 'center' ? x : x + (handle.endsWith('right') ? dw / 2 - rail * 0.95 : -dw / 2 + rail * 0.95);
+    const hy = isTop ? y + dh / 2 - rail * 1.8 : y;
+    if (dh > 0.48) {
+      // Sculpted vertical bar pull with mounting posts
+      const pullH = Math.min(0.14, dh * 0.18);
+      cyl(handleColor, 0.007, 0.007, pullH, hx, hy, z + depth / 2 + 0.018, 10, 0.3, 0.72, parent);
+      for (const dy of [-pullH * 0.36, pullH * 0.36]) {
+        cyl(handleColor, 0.005, 0.005, 0.018, hx, hy + dy, z + depth / 2 + 0.009, 8, 0.3, 0.72, parent).rotation.x = Math.PI / 2;
+      }
+    } else {
+      // Turned brass/metal knob
+      cyl(handleColor, 0.006, 0.006, 0.014, hx, hy, z + depth / 2 + 0.006, 8, 0.3, 0.72, parent).rotation.x = Math.PI / 2;
+      const knob = new Mesh(new SphereGeometry(0.014, 10, 8), mat(handleColor, 0.28, '#000000', 0, 0.75));
+      knob.position.set(hx, hy, z + depth / 2 + 0.016);
+      parent.add(knob);
+    }
+  }
+
+  // Cozy hollow wardrobe interior: brass clothes rod, 4 draped outfits on hangers, upper shelf with folded sweaters & hatbox
+  function buildWardrobeInterior(innerW: number, floorY: number, topY: number, innerD: number) {
+    const shelfY = topY - 0.32;
+    const rodY = shelfY - 0.09;
+    // Upper wooden shelf inside wardrobe
+    box(WOOD, innerW, 0.028, innerD - 0.04, 0, shelfY, -0.01, 0.006);
+    // Folded sweaters & cozy hatbox on upper shelf
+    box('#76a78a', innerW * 0.3, 0.055, innerD * 0.56, -innerW * 0.26, shelfY + 0.042, 0, 0.016);
+    box(CREAM, innerW * 0.28, 0.05, innerD * 0.52, -innerW * 0.26, shelfY + 0.094, 0, 0.016);
+    cyl('#e59a59', 0.11, 0.11, 0.13, innerW * 0.22, shelfY + 0.08, 0, 16);
+    cyl(CREAM, 0.118, 0.118, 0.025, innerW * 0.22, shelfY + 0.148, 0, 16);
+    // Brass hanging rod
+    cyl(BRASS, 0.013, 0.013, innerW, 0, rodY, 0.01, 12, 0.26, 0.78).rotation.z = Math.PI / 2;
+    // Hanging garments on wooden hangers
+    const garments: [number, string, number][] = [
+      [-innerW * 0.34, '#497766', 0.72],
+      [-innerW * 0.13, '#e59a59', 0.62],
+      [innerW * 0.09, '#9e5463', 0.78],
+      [innerW * 0.31, '#5b6e82', 0.66],
+    ];
+    for (const [gx, gcol, glen] of garments) {
+      cyl(BRASS, 0.005, 0.005, 0.06, gx, rodY - 0.032, 0.01, 6, 0.3, 0.75);
+      box(WOOD, 0.016, 0.018, innerD * 0.66, gx, rodY - 0.072, 0.01, 0.004);
+      const clampedLen = Math.min(glen, Math.max(0.32, rodY - floorY - 0.14));
+      box(gcol, 0.065, clampedLen, innerD * 0.72, gx, rodY - 0.085 - clampedLen / 2, 0.01, 0.022);
+    }
+    // Neatly placed shoes on wardrobe floor
+    for (const sx of [-innerW * 0.22, -innerW * 0.08]) {
+      box(DARK_WOOD, 0.085, 0.065, 0.2, sx, floorY + 0.04, 0.04, 0.018);
+    }
+  }
+
+  // Beveled 3D drawer front with recessed face trim, sculpted pull(s), and optional animated sliding wooden tray box!
+  function drawerFront(
+    frameColor: string,
+    panelColor: string,
+    dw: number,
+    dh: number,
+    x: number,
+    y: number,
+    z: number,
+    pull: 'knob' | 'bar' | 'dual' = 'bar',
+    handleColor = BRASS,
+    drawerIndex?: number,
+    trayDepth = 0.28,
+  ) {
+    const parent = drawerIndex !== undefined ? new Group() : group;
+    if (drawerIndex !== undefined) {
+      group.add(parent);
+      // Hollow wooden drawer tray extending behind the front so opening the drawer reveals a real 3D compartment
+      const td = Math.max(0.16, trayDepth);
+      const wallT = 0.014;
+      const trayH = Math.max(0.04, dh * 0.72);
+      const trayY = y - dh * 0.08;
+      const trayZ = z - td / 2 - 0.008;
+      box(WOOD, dw - 0.02, wallT, td, x, trayY - trayH / 2 + wallT / 2, trayZ, 0.003, 0.85, 0, parent);
+      box(WOOD, wallT, trayH, td, x - (dw - 0.02) / 2 + wallT / 2, trayY, trayZ, 0.003, 0.85, 0, parent);
+      box(WOOD, wallT, trayH, td, x + (dw - 0.02) / 2 - wallT / 2, trayY, trayZ, 0.003, 0.85, 0, parent);
+      box(WOOD, dw - 0.02, trayH, wallT, x, trayY, z - td - 0.004, 0.003, 0.85, 0, parent);
+      registerDrawer(item.id, drawerIndex, parent, Math.min(0.24, td * 0.78));
+    }
+    const depth = 0.024;
+    const trim = Math.min(0.022, dh * 0.18, dw * 0.08);
+    box(frameColor, dw, dh, depth * 0.75, x, y, z - 0.002, 0.008, 0.85, 0, parent);
+    box(panelColor, Math.max(0.02, dw - trim * 2), Math.max(0.02, dh - trim * 2), depth * 0.55, x, y, z + 0.005, 0.005, 0.85, 0, parent);
+    const hz = z + depth / 2 + 0.008;
+    if (pull === 'bar') {
+      const pw = Math.min(0.14, dw * 0.32);
+      cyl(handleColor, 0.0065, 0.0065, pw, x, y, hz + 0.008, 10, 0.3, 0.72, parent).rotation.z = Math.PI / 2;
+      for (const sx of [-pw * 0.38, pw * 0.38]) {
+        cyl(handleColor, 0.005, 0.005, 0.014, x + sx, y, hz, 8, 0.3, 0.72, parent).rotation.x = Math.PI / 2;
+      }
+    } else if (pull === 'dual') {
+      const span = Math.min(dw * 0.28, 0.24);
+      for (const sx of [-span, span]) {
+        cyl(handleColor, 0.005, 0.005, 0.012, x + sx, y, hz, 8, 0.3, 0.72, parent).rotation.x = Math.PI / 2;
+        const knob = new Mesh(new SphereGeometry(0.013, 10, 8), mat(handleColor, 0.28, '#000000', 0, 0.75));
+        knob.position.set(x + sx, y, hz + 0.009);
+        parent.add(knob);
+      }
+    } else {
+      cyl(handleColor, 0.005, 0.005, 0.012, x, y, hz, 8, 0.3, 0.72, parent).rotation.x = Math.PI / 2;
+      const knob = new Mesh(new SphereGeometry(0.014, 10, 8), mat(handleColor, 0.28, '#000000', 0, 0.75));
+      knob.position.set(x, y, hz + 0.009);
+      parent.add(knob);
+    }
+  }
+
+  // Row of varied cozy books placed on a shelf at baseY
+  function shelfBooks(baseY: number, startX: number, z: number, colors: readonly string[], tiltLast = false) {
+    let cx = startX;
+    colors.forEach((col, idx) => {
+      const bw = 0.032 + (idx % 3) * 0.007;
+      const bh = 0.16 + ((idx * 37) % 5) * 0.018;
+      const bd = 0.15 + (idx % 2) * 0.025;
+      const isLast = tiltLast && idx === colors.length - 1;
+      const b = box(col, bw, bh, bd, cx + (isLast ? 0.025 : 0), baseY + bh / 2, z, 0.005);
+      if (isLast) b.rotation.z = -0.26;
+      cx += bw + 0.006;
+    });
   }
 
   const c = item.color;
@@ -112,41 +323,155 @@ export function buildFurnitureMesh(
       for (const px of pillows) box(CREAM, 0.42, 0.11, 0.28, px, 0.52, -d / 2 + 0.28, 0.05);
       break;
     }
-    case 'nightstand':
-      legs(DARK_WOOD, w, d, 0.12, 0.05);
-      box(c, w, h - 0.12, d, 0, 0.12 + (h - 0.12) / 2, 0, 0.025);
-      box(CREAM, w - 0.1, 0.16, 0.03, 0, h - 0.18, d / 2, 0.01);
-      break;
-    case 'wardrobe':
-      box(c, w, h, d, 0, h / 2, 0, 0.03);
+    case 'nightstand': {
+      // Cozy nightstand: tapered legs, overhanging beveled top, upper recessed drawer + open lower book cubby
+      const legH = 0.12;
+      const bodyH = h - legH - 0.036;
+      const t = 0.034;
+      taperedLegs(DARK_WOOD, w - 0.02, d - 0.02, legH, 0.022, 0.014, 0.05);
+      // Overhanging top cap
+      box(WOOD, w + 0.024, 0.036, d + 0.024, 0, h - 0.018, 0, 0.012);
+      // Lower shelf + hollow cubby sides/back
+      const cubbyH = bodyH * 0.48;
+      box(c, w, 0.03, d, 0, legH + 0.015, 0, 0.01);
       for (const s of [-1, 1]) {
-        box(CREAM, w / 2 - 0.06, h - 0.14, 0.03, s * (w / 4 - 0.01), h / 2, d / 2, 0.015);
-        box(METAL, 0.03, 0.16, 0.04, s * 0.06, h * 0.52, d / 2 + 0.02, 0.01);
+        box(c, t, cubbyH, d, s * (w / 2 - t / 2), legH + cubbyH / 2, 0, 0.008);
       }
+      box(c, w - t * 2, cubbyH, 0.024, 0, legH + cubbyH / 2, -d / 2 + 0.014, 0.005);
+      // Stacked bedtime books in open cubby
+      box('#497766', w * 0.56, 0.034, d * 0.54, -0.02, legH + 0.047, 0.02, 0.006);
+      box('#ce6542', w * 0.48, 0.03, d * 0.48, 0.01, legH + 0.079, 0.02, 0.006).rotation.y = 0.08;
+      // Upper drawer box + recessed drawer front with brass knob
+      const drwH = bodyH - cubbyH;
+      const drwY = legH + cubbyH + drwH / 2;
+      box(c, w, drwH, d - 0.014, 0, drwY, -0.007, 0.012);
+      drawerFront(c, CREAM, w - 0.06, drwH - 0.03, 0, drwY, d / 2 - 0.004, 'knob', BRASS, 0, d * 0.68);
       break;
+    }
+    case 'wardrobe': {
+      // Interactive cozy wardrobe: hollow interior with hanging clothes & shelf, lower drawer, and hinged twin shaker doors
+      const plinthH = 0.09;
+      const drawerH = 0.26;
+      const crownH = 0.055;
+      const t = 0.044;
+      const cabBot = plinthH + drawerH + 0.02;
+      const cabTop = h - crownH;
+      const cabH = cabTop - cabBot;
+      const innerW = w - t * 2;
+      // Plinth base & crown cornice
+      box(DARK_WOOD, w - 0.04, plinthH, d - 0.04, 0, plinthH / 2, -0.01, 0.01);
+      box(c, w + 0.05, crownH, d + 0.04, 0, h - crownH / 2, 0.008, 0.014);
+      box(DARK_WOOD, w + 0.02, 0.022, d + 0.02, 0, cabTop - 0.01, 0.004, 0.006);
+      // Lower closed drawer section
+      box(c, w, drawerH + 0.02, d - 0.02, 0, plinthH + (drawerH + 0.02) / 2, -0.01, 0.014);
+      drawerFront(c, CREAM, w - 0.08, drawerH - 0.03, 0, plinthH + drawerH / 2 + 0.01, d / 2 - 0.006, 'dual', BRASS);
+      // Hollow upper wardrobe carcass (side walls, warm cream back panel, floor deck)
+      for (const s of [-1, 1]) {
+        box(c, t, cabH, d - 0.02, s * (w / 2 - t / 2), cabBot + cabH / 2, -0.01, 0.01);
+      }
+      box(CREAM, innerW + 0.01, cabH, 0.026, 0, cabBot + cabH / 2, -d / 2 + 0.016, 0.005);
+      box(WOOD, innerW, 0.024, d - 0.04, 0, cabBot + 0.012, -0.01, 0.005);
+      // Hanging outfits, shelf, folded knitwear & shoes inside!
+      buildWardrobeInterior(innerW, cabBot + 0.024, cabTop - 0.02, d - 0.08);
+      // Hinged twin shaker doors
+      const doorsH = cabH - 0.04;
+      const doorsY = cabBot + cabH / 2;
+      const doorW = (w - t * 2 - 0.012) / 2;
+      const leftPivot = new Group();
+      leftPivot.position.set(-w / 2 + t, doorsY, d / 2 - 0.01);
+      const rightPivot = new Group();
+      rightPivot.position.set(w / 2 - t, doorsY, d / 2 - 0.01);
+      group.add(leftPivot, rightPivot);
+      shakerDoor(c, CREAM, doorW, doorsH, doorW / 2, 0, 0.006, 'right', BRASS, 0.024, leftPivot);
+      shakerDoor(c, CREAM, doorW, doorsH, -doorW / 2, 0, 0.006, 'left', BRASS, 0.024, rightPivot);
+      registerWardrobeDoors(item.id, leftPivot, rightPivot);
+      break;
+    }
     case 'area_rug':
     case 'runner_rug':
       box(c, w, h, d, 0, h / 2, 0, 0.015);
       box(CREAM, w - 0.18, h + 0.004, d - 0.18, 0, h / 2 + 0.002, 0, 0.01);
       box(c, w - 0.28, h + 0.008, d - 0.28, 0, h / 2 + 0.004, 0, 0.01);
       break;
-    case 'counter':
-      box(c, w, h - 0.06, d - 0.04, 0, (h - 0.06) / 2, -0.01, 0.02);
-      box(WOOD, w, 0.06, d, 0, h - 0.03, 0, 0.02);
-      for (const s of [-0.33, 0.33]) box(METAL, 0.14, 0.02, 0.03, s * w, h - 0.18, d / 2, 0);
+    case 'counter': {
+      // Kitchen counter: toe-kick plinth, butcher-block overhanging top, twin upper drawers + twin lower shaker doors
+      const toeH = 0.09;
+      const topH = 0.055;
+      const bodyH = h - toeH - topH;
+      const drwH = 0.16;
+      const doorH = bodyH - drwH - 0.06;
+      box(DARK_WOOD, w - 0.04, toeH, d - 0.08, 0, toeH / 2, -0.025, 0.008);
+      box(c, w, bodyH, d - 0.05, 0, toeH + bodyH / 2, -0.015, 0.014);
+      box(WOOD, w + 0.03, topH, d + 0.02, 0, h - topH / 2, 0, 0.014);
+      const colW = (w - 0.1) / 2;
+      for (const dir of [-1, 1] as const) {
+        const bx = dir * (colW / 2 + 0.012);
+        drawerFront(c, CREAM, colW, drwH, bx, h - topH - drwH / 2 - 0.02, d / 2 - 0.032, 'bar', BRASS);
+        shakerDoor(c, CREAM, colW, doorH, bx, toeH + doorH / 2 + 0.02, d / 2 - 0.032, dir < 0 ? 'top-right' : 'top-left', BRASS);
+      }
       break;
-    case 'fridge':
-      box(c, w, h, d, 0, h / 2, 0, 0.04);
-      box(METAL, w - 0.06, 0.02, 0.03, 0, h * 0.62, d / 2, 0);
-      box(METAL, 0.03, 0.26, 0.04, w / 2 - 0.1, h * 0.76, d / 2 + 0.02, 0.01);
-      box(METAL, 0.03, 0.34, 0.04, w / 2 - 0.1, h * 0.42, d / 2 + 0.02, 0.01);
+    }
+    case 'fridge': {
+      // Modern double-door fridge: separate sculpted freezer & main doors with crisp shadow gap, chrome handles with posts, bottom vent grille
+      const footH = 0.05;
+      const bodyH = h - footH;
+      const splitY = h * 0.62;
+      // Dark recessed toe/vent base with horizontal louvers
+      box('#3a404a', w - 0.04, footH, d - 0.05, 0, footH / 2, -0.01, 0.008);
+      for (const vy of [0.016, 0.034]) {
+        box('#242830', w - 0.12, 0.008, 0.012, 0, vy, d / 2 - 0.028, 0.002);
+      }
+      // Main chassis (slightly recessed behind doors)
+      box(c, w, bodyH, d - 0.06, 0, footH + bodyH / 2, -0.03, 0.024, 0.38, 0.08);
+      // Separate lower fridge door & upper freezer door
+      const lowH = splitY - footH - 0.012;
+      const upH = h - splitY - 0.014;
+      box(c, w - 0.012, lowH, 0.055, 0, footH + lowH / 2 + 0.004, d / 2 - 0.026, 0.02, 0.32, 0.1);
+      box(c, w - 0.012, upH, 0.055, 0, splitY + upH / 2 + 0.008, d / 2 - 0.026, 0.02, 0.32, 0.1);
+      // Sculpted chrome handles with mounting posts
+      const hx = w / 2 - 0.085;
+      for (const [hy, hlen] of [[splitY + upH * 0.44, 0.24], [footH + lowH * 0.72, 0.34]] as const) {
+        cyl('#cfd6de', 0.011, 0.011, hlen, hx, hy, d / 2 + 0.03, 12, 0.2, 0.82);
+        for (const dy of [-hlen * 0.38, hlen * 0.38]) {
+          cyl('#cfd6de', 0.008, 0.008, 0.026, hx, hy + dy, d / 2 + 0.014, 8, 0.2, 0.82).rotation.x = Math.PI / 2;
+        }
+      }
       break;
-    case 'kettle':
-      cyl(c, 0.07, 0.095, 0.18, 0, 0.09, 0);
-      cyl(METAL, 0.055, 0.065, 0.03, 0, 0.19, 0);
-      box(DARK_WOOD, 0.03, 0.12, 0.06, -0.09, 0.11, 0, 0.01);
-      cyl(c, 0.016, 0.024, 0.11, 0.08, 0.12, 0, 8).rotation.z = -0.5;
+    }
+    case 'kettle': {
+      // Sculpted electric kettle on 360° power base with glowing indicator, gooseneck spout, curved insulated handle & boiling steam
+      cyl('#2e333c', 0.098, 0.104, 0.022, 0, 0.011, 0, 18, 0.45);
+      const ledMat = new MeshStandardMaterial({ color: '#555d68', emissive: '#ff8a3d', emissiveIntensity: 0.08, roughness: 0.3 });
+      const led = new Mesh(new BoxGeometry(0.028, 0.01, 0.012), ledMat);
+      led.position.set(0, 0.012, 0.098);
+      group.add(led);
+      const bodyGroup = new Group();
+      group.add(bodyGroup);
+      cyl(c, 0.068, 0.095, 0.175, 0, 0.108, 0, 20, 0.28, 0.18, bodyGroup);
+      cyl('#cfd6de', 0.095, 0.095, 0.014, 0, 0.03, 0, 20, 0.2, 0.85, bodyGroup);
+      // Fitted metallic lid + finial knob
+      cyl('#cfd6de', 0.064, 0.068, 0.02, 0, 0.205, 0, 18, 0.2, 0.85, bodyGroup);
+      cyl(DARK_WOOD, 0.018, 0.014, 0.022, 0, 0.226, 0, 12, 0.7, 0, bodyGroup);
+      // Ergonomic C-handle with dark wood grip
+      box(DARK_WOOD, 0.022, 0.12, 0.028, -0.104, 0.115, 0, 0.008, 0.75, 0, bodyGroup);
+      box('#cfd6de', 0.042, 0.018, 0.022, -0.082, 0.165, 0, 0.006, 0.2, 0.85, bodyGroup);
+      box('#cfd6de', 0.042, 0.018, 0.022, -0.082, 0.065, 0, 0.006, 0.2, 0.85, bodyGroup);
+      // Tapered pour spout
+      const spout = cyl(c, 0.013, 0.022, 0.12, 0.092, 0.142, 0, 12, 0.28, 0.18, bodyGroup);
+      spout.rotation.z = -0.58;
+      // Boiling steam puffs rising from spout tip
+      const steamPuffs: { mesh: Mesh; mat: MeshStandardMaterial; baseX: number; baseY: number; baseZ: number; phase: number }[] = [];
+      for (let i = 0; i < 4; i++) {
+        const sm = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, transparent: true, opacity: 0.28, depthWrite: false });
+        const puff = new Mesh(new SphereGeometry(0.026, 8, 8), sm);
+        puff.position.set(0.125, 0.2, 0);
+        puff.visible = false;
+        group.add(puff);
+        steamPuffs.push({ mesh: puff, mat: sm, baseX: 0.125, baseY: 0.2, baseZ: 0, phase: i / 4 });
+      }
+      registerAppliance(item.id, 'kettle', { ledMat, jiggleTarget: bodyGroup, steamPuffs });
       break;
+    }
     case 'mug':
       cyl(c, 0.055, 0.048, h, 0, h / 2, 0);
       cyl('#5a3826', 0.046, 0.046, 0.01, 0, h - 0.015, 0);
@@ -158,7 +483,8 @@ export function buildFurnitureMesh(
       box('#d9a441', 0.23, 0.05, 0.17, -0.01, 0.13, 0, 0.01).rotation.y = -0.06;
       break;
     case 'window': {
-      // Hollow 4-sided 3D window casing extending through wall depth so you see straight outside
+      // Real double-hung sash window: hollow 4-sided 3D casing, double-sided physical glass,
+      // fixed upper sash + sliding lower sash with brass lift handle
       const ft = 0.085;
       const jambD = 0.21;
       const jambZ = -0.055;
@@ -167,20 +493,10 @@ export function buildFurnitureMesh(
       box(c, ft, h - ft * 2, jambD, -w / 2 + ft / 2, h / 2, jambZ, 0.015);
       box(c, ft, h - ft * 2, jambD, w / 2 - ft / 2, h / 2, jambZ, 0.015);
 
-      // Real transparent glass pane (subtle atmospheric tint & sheen, full 3D visibility through it)
-      const skyMat = new MeshStandardMaterial({
-        color: '#b8e0f5',
-        roughness: 0.08,
-        metalness: 0.16,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        emissive: '#ffd296',
-        emissiveIntensity: 0.14,
-      });
+      const skyMat = createWindowGlassMaterial();
       const glow = new PointLight(0xffb878, 1.5, 5.4, 1.4);
       glow.position.set(0, h * 0.45, 0.72);
-      group.add(glow);
+      if (!options?.omitLight) group.add(glow);
 
       const beamMat = new MeshBasicMaterial({
         color: 0xffc890,
@@ -195,15 +511,46 @@ export function buildFurnitureMesh(
 
       registerLiveWindow(skyMat, glow, beamMat, lighting, true);
 
-      const pane = new Mesh(new PlaneGeometry(w - ft * 1.8, h - ft * 1.8), skyMat);
-      pane.position.set(0, h / 2, -0.02);
-      pane.userData.sharedMap = true;
-      group.add(pane);
+      const innerW = w - ft * 2;
+      const innerH = h - ft * 2;
+      const sashH = innerH / 2 + 0.02;
 
-      // Mullion dividers & sill
-      box(c, 0.045, h - ft * 1.6, 0.045, 0, h / 2, -0.01, 0.01);
-      box(c, w - ft * 1.6, 0.045, 0.045, 0, h / 2, -0.01, 0.01);
-      box(WOOD, w + 0.08, 0.06, d + 0.06, 0, 0.03, 0.02, 0.02);
+      // Upper fixed sash (slightly further outward)
+      const upperPane = new Mesh(new PlaneGeometry(innerW - 0.04, sashH - 0.04), skyMat);
+      upperPane.position.set(0, ft + innerH * 0.75, -0.05);
+      upperPane.userData.sharedMap = true;
+      group.add(upperPane);
+      box(c, 0.036, sashH, 0.036, 0, ft + innerH * 0.75, -0.045, 0.008);
+      box(c, innerW, 0.036, 0.036, 0, h - ft - sashH + 0.018, -0.045, 0.008);
+
+      // Lower sliding sash (moves smoothly up when opened in Walk Mode)
+      const lowerSash = new Group();
+      lowerSash.position.set(0, ft + sashH / 2, -0.01);
+      group.add(lowerSash);
+      const lowerPane = new Mesh(new PlaneGeometry(innerW - 0.04, sashH - 0.04), skyMat);
+      lowerPane.userData.sharedMap = true;
+      lowerSash.add(lowerPane);
+      const sashMat = mat(c, 0.78);
+      const addSashBar = (bw: number, bh: number, bd: number, bx: number, by: number, bz = 0) => {
+        const m = new Mesh(new RoundedBoxGeometry(bw, bh, bd, 2, 0.006), sashMat);
+        m.position.set(bx, by, bz);
+        m.castShadow = m.receiveShadow = true;
+        lowerSash.add(m);
+      };
+      addSashBar(innerW, 0.04, 0.04, 0, sashH / 2 - 0.02);
+      addSashBar(innerW, 0.04, 0.04, 0, -sashH / 2 + 0.02);
+      addSashBar(0.036, sashH, 0.04, -innerW / 2 + 0.018, 0);
+      addSashBar(0.036, sashH, 0.04, innerW / 2 - 0.018, 0);
+      addSashBar(0.032, sashH - 0.04, 0.032, 0, 0);
+      // Brass sash lift handle
+      const lift = new Mesh(new RoundedBoxGeometry(0.11, 0.022, 0.035, 2, 0.005), mat(BRASS, 0.3));
+      lift.position.set(0, -sashH / 2 + 0.055, 0.022);
+      lowerSash.add(lift);
+
+      registerDivisionDoor(`item:${item.id}`, 'sash', lowerSash, innerH * 0.44);
+
+      // Interior & exterior wooden sill
+      box(WOOD, w + 0.08, 0.06, d + 0.08, 0, 0.03, 0.01, 0.02);
       break;
     }
     case 'door': {
@@ -288,22 +635,52 @@ export function buildFurnitureMesh(
       shade.position.set(0, h - (tall ? 0.14 : 0.1), 0);
       shade.castShadow = !item.lampOn;
       group.add(shade);
-      if (item.lampOn) {
-        const light = new PointLight(0xffb86c, tall ? 2.2 : 1.4, tall ? 5.4 : 3.6, 1.5);
+      if (item.lampOn && !options?.omitLight) {
+        const light = new PointLight(0xffcb86, tall ? 5.5 : 3.8, tall ? 8.5 : 6.5, 1.2);
         light.position.set(0, h - (tall ? 0.18 : 0.12), 0);
         group.add(light);
       }
       break;
     }
-    case 'bookshelf':
-      box(c, w, h, d, 0, h / 2, -d / 2 + 0.02, 0.02);
-      for (const s of [-1, 1]) box(c, 0.05, h, d, s * (w / 2 - 0.025), h / 2, 0, 0.015);
-      for (const sy of [0.04, 0.42, 0.8, 1.18, h - 0.03]) {
-        box(c, w - 0.04, 0.05, d, 0, sy, 0, 0.015);
+    case 'bookshelf': {
+      const t = 0.045;
+      const innerW = w - t * 2;
+      const plinthH = 0.07;
+      // Plinth base & top cornice cap
+      box(DARK_WOOD, w - 0.02, plinthH, d - 0.03, 0, plinthH / 2, -0.005, 0.01);
+      box(c, w + 0.03, 0.048, d + 0.025, 0, h - 0.024, 0.005, 0.012);
+      // Thin recessed back panel (fixes buried interior!)
+      box(CREAM, innerW + 0.01, h - plinthH - 0.04, 0.026, 0, plinthH + (h - plinthH - 0.04) / 2, -d / 2 + 0.016, 0.005);
+      // Left & right side walls
+      for (const s of [-1, 1]) {
+        box(c, t, h - plinthH - 0.04, d, s * (w / 2 - t / 2), plinthH + (h - plinthH - 0.04) / 2, 0, 0.012);
       }
-      box('#497766', 0.18, 0.24, 0.2, -0.22, 0.56, 0.02, 0.01);
-      box('#ce6542', 0.15, 0.26, 0.2, 0.18, 0.95, 0.02, 0.01);
+      // 4 crisp interior shelves
+      const shelves = [plinthH + 0.018, 0.42, 0.78, 1.14];
+      for (const sy of shelves) {
+        box(c, innerW + 0.006, 0.034, d - 0.025, 0, sy, 0.008, 0.008);
+      }
+      // Curated cozy shelf props (books, leaning book, potted succulent, ceramic vase)
+      shelfBooks(shelves[0] + 0.017, -w * 0.34, 0.01, ['#497766', '#ce6542', '#d9a441', '#5b6e82', '#9e5463'], true);
+      box(DARK_WOOD, 0.22, 0.16, 0.22, w * 0.24, shelves[0] + 0.097, 0.01, 0.014);
+      box(BRASS, 0.06, 0.014, 0.014, w * 0.24, shelves[0] + 0.11, 0.125, 0.003, 0.3, 0.72);
+      shelfBooks(shelves[1] + 0.017, -w * 0.35, 0.01, ['#76a78a', '#e59a59', '#6e4730']);
+      cyl(CREAM, 0.055, 0.042, 0.11, 0.08, shelves[1] + 0.072, 0.01, 14);
+      cyl('#d9a441', 0.04, 0.055, 0.09, 0.26, shelves[1] + 0.062, 0.01, 14);
+      shelfBooks(shelves[2] + 0.017, 0.02, 0.01, ['#5b6e82', '#ce6542', '#497766', '#d9a441'], true);
+      // Small horizontal book stack + mini plant on third shelf
+      box('#9e5463', 0.2, 0.036, 0.16, -w * 0.22, shelves[2] + 0.035, 0.01, 0.006);
+      box(CREAM, 0.18, 0.032, 0.14, -w * 0.22, shelves[2] + 0.068, 0.01, 0.006);
+      cyl('#ce6542', 0.046, 0.036, 0.075, -w * 0.22, shelves[2] + 0.12, 0.01, 12);
+      const miniPlant = new Mesh(new SphereGeometry(0.052, 10, 8), mat(LEAF, 0.85));
+      miniPlant.position.set(-w * 0.22, shelves[2] + 0.175, 0.01);
+      group.add(miniPlant);
+      // Top shelf books & framed accent
+      shelfBooks(shelves[3] + 0.017, -w * 0.34, 0.01, ['#6e4730', '#76a78a', '#e59a59', '#497766']);
+      box(WOOD, 0.14, 0.18, 0.025, w * 0.22, shelves[3] + 0.107, -0.02, 0.005);
+      box(CREAM, 0.1, 0.14, 0.028, w * 0.22, shelves[3] + 0.107, -0.016, 0.003);
       break;
+    }
     case 'wall_divider':
       // Baseboard & top cap trim
       box(CREAM, w + 0.01, 0.12, d + 0.015, 0, 0.06, 0, 0.012);
@@ -412,11 +789,37 @@ export function buildFurnitureMesh(
       box(DARK_WOOD, 0.055, 0.52, 0.035, 0, 0.76, 0, 0.01);
       break;
     }
-    case 'standing_mirror':
-      box(c, w, h, 0.06, 0, h / 2, 0, 0.025).rotation.x = -0.1;
-      box('#d8eef6', w - 0.12, h - 0.14, 0.02, 0, h / 2, 0.035, 0.015).rotation.x = -0.1;
-      box(DARK_WOOD, 0.05, h * 0.72, 0.05, 0, h * 0.36, -0.15, 0.01).rotation.x = 0.22;
+    case 'standing_mirror': {
+      // Full-length beveled wood-framed leaning mirror with reflective metallic glass & rear easel stay
+      const frame = new Group();
+      frame.position.set(0, h / 2, 0.02);
+      frame.rotation.x = -0.11;
+      group.add(frame);
+      const ft = 0.055;
+      const fd = 0.048;
+      const fMat = mat(c, 0.8);
+      const addPart = (pw: number, ph: number, pd: number, px: number, py: number, pz: number, m = fMat) => {
+        const mesh = new Mesh(new RoundedBoxGeometry(pw, ph, pd, 2, 0.01), m);
+        mesh.position.set(px, py, pz);
+        mesh.castShadow = mesh.receiveShadow = true;
+        frame.add(mesh);
+      };
+      // 4 beveled frame rails around the recessed mirror
+      addPart(w, ft, fd, 0, h / 2 - ft / 2, 0);
+      addPart(w, ft, fd, 0, -h / 2 + ft / 2, 0);
+      addPart(ft, h - ft * 2 + 0.01, fd, -w / 2 + ft / 2, 0, 0);
+      addPart(ft, h - ft * 2 + 0.01, fd, w / 2 - ft / 2, 0, 0);
+      // Backing board + real-time planar mirror glass
+      addPart(w - ft * 1.4, h - ft * 1.4, 0.014, 0, 0, -fd * 0.25, mat(DARK_WOOD, 0.88));
+      addMirrorPane(new PlaneGeometry(w - ft * 1.9, h - ft * 1.9), 0, 0, 0.012, frame);
+      // Rear A-frame support easel legs + cross brace
+      for (const sx of [-w * 0.28, w * 0.28]) {
+        const leg = box(DARK_WOOD, 0.036, h * 0.74, 0.036, sx, h * 0.36, -0.16, 0.008);
+        leg.rotation.x = 0.22;
+      }
+      box(DARK_WOOD, w * 0.58, 0.032, 0.032, 0, h * 0.22, -0.2, 0.006);
       break;
+    }
     case 'pencil_cup':
       cyl(c, 0.065, 0.055, 0.13, 0, 0.065, 0, 14);
       cyl('#e5a844', 0.012, 0.012, 0.18, -0.02, 0.14, 0, 8).rotation.z = 0.18;
@@ -595,47 +998,171 @@ export function buildFurnitureMesh(
       }
       break;
     // ── Bathroom ────────────────────────────────────────────────────────
-    case 'bathtub':
-      box(c, w, 0.1, d, 0, 0.05, 0, 0.04);
-      box(c, w, h - 0.1, 0.09, 0, h / 2 + 0.05, -d / 2 + 0.045, 0.03);
-      box(c, w, h - 0.1, 0.09, 0, h / 2 + 0.05, d / 2 - 0.045, 0.03);
-      box(c, 0.09, h - 0.1, d - 0.14, -w / 2 + 0.045, h / 2 + 0.05, 0, 0.03);
-      box(c, 0.09, h - 0.1, d - 0.14, w / 2 - 0.045, h / 2 + 0.05, 0, 0.03);
-      box('#b9e1f0', w - 0.2, 0.03, d - 0.2, 0, h * 0.62, 0, 0.01);
-      cyl(METAL, 0.022, 0.026, 0.16, -w / 2 + 0.08, h + 0.05, 0, 10);
-      box(METAL, 0.12, 0.024, 0.03, -w / 2 + 0.13, h + 0.12, 0, 0.01);
-      break;
-    case 'clawfoot_tub':
-      box(c, w - 0.06, 0.09, d - 0.06, 0, 0.14, 0, 0.04);
-      box(c, w - 0.04, h - 0.18, 0.08, 0, 0.18 + (h - 0.18) / 2, -d / 2 + 0.05, 0.03);
-      box(c, w - 0.04, h - 0.18, 0.08, 0, 0.18 + (h - 0.18) / 2, d / 2 - 0.05, 0.03);
-      box(c, 0.08, h - 0.18, d - 0.14, -w / 2 + 0.05, 0.18 + (h - 0.18) / 2, 0, 0.03);
-      box(c, 0.08, h - 0.18, d - 0.14, w / 2 - 0.05, 0.18 + (h - 0.18) / 2, 0, 0.03);
-      box('#b9e1f0', w - 0.22, 0.03, d - 0.22, 0, h * 0.66, 0, 0.01);
-      for (const [fx, fz] of [[-w * 0.34, -d * 0.3], [w * 0.34, -d * 0.3], [-w * 0.34, d * 0.3], [w * 0.34, d * 0.3]] as const) {
-        cyl(METAL, 0.03, 0.045, 0.12, fx, 0.06, fz, 10);
+    case 'bathtub': {
+      // Built-in porcelain tub: contoured rim, glossy bathwater, chrome drain, gooseneck filler + twin taps & animated water/bubbles/steam rig
+      box(c, w, 0.1, d, 0, 0.05, 0, 0.04, 0.25);
+      box(c, w, h - 0.1, 0.09, 0, h / 2 + 0.05, -d / 2 + 0.045, 0.03, 0.25);
+      box(c, w, h - 0.1, 0.09, 0, h / 2 + 0.05, d / 2 - 0.045, 0.03, 0.25);
+      box(c, 0.09, h - 0.1, d - 0.14, -w / 2 + 0.045, h / 2 + 0.05, 0, 0.03, 0.25);
+      box(c, 0.09, h - 0.1, d - 0.14, w / 2 - 0.045, h / 2 + 0.05, 0, 0.03, 0.25);
+      const waterY = h * 0.66;
+      const waterMesh = new Mesh(
+        new BoxGeometry(w - 0.19, 0.028, d - 0.19),
+        new MeshStandardMaterial({ color: '#9edaf0', roughness: 0.1, metalness: 0.12, transparent: true, opacity: 0.78 }),
+      );
+      waterMesh.position.set(0, waterY, 0);
+      group.add(waterMesh);
+      // Chrome drain + sculpted faucet & hot/cold tap handles
+      cyl('#cfd6de', 0.025, 0.025, 0.01, -w / 2 + 0.22, 0.105, 0, 12, 0.2, 0.85);
+      cyl('#cfd6de', 0.018, 0.024, 0.18, -w / 2 + 0.06, h + 0.07, 0, 12, 0.2, 0.85);
+      box('#cfd6de', 0.15, 0.024, 0.028, -w / 2 + 0.12, h + 0.15, 0, 0.01, 0.2, 0.85);
+      cyl('#cfd6de', 0.013, 0.013, 0.035, -w / 2 + 0.185, h + 0.13, 0, 10, 0.2, 0.85);
+      for (const sz of [-0.11, 0.11]) {
+        cyl('#cfd6de', 0.014, 0.018, 0.045, -w / 2 + 0.06, h + 0.02, sz, 10, 0.2, 0.85);
+        box('#cfd6de', 0.016, 0.014, 0.046, -w / 2 + 0.06, h + 0.045, sz, 0.004, 0.2, 0.85);
       }
-      cyl(METAL, 0.02, 0.024, 0.18, -w / 2 + 0.08, h + 0.06, 0, 10);
+      // Cozy pastel soap bar on the rim
+      box('#f2b6c6', 0.08, 0.026, 0.055, w / 2 - 0.12, h + 0.013, -d / 2 + 0.045, 0.01);
+      // Animated running faucet, splash ripples, floating bubbles & warm steam
+      group.add(createTubWaterRig(item.id, {
+        faucetX: -w / 2 + 0.185,
+        faucetY: h + 0.115,
+        faucetZ: 0,
+        waterY: waterY + 0.014,
+        tubW: w - 0.24,
+        tubD: d - 0.24,
+      }));
       break;
+    }
+    case 'clawfoot_tub': {
+      // Vintage freestanding clawfoot tub: gleaming brass claw feet, vintage brass gooseneck filler, glossy bathwater & animated water/bubbles/steam rig
+      box(c, w - 0.06, 0.09, d - 0.06, 0, 0.14, 0, 0.04, 0.22);
+      box(c, w - 0.04, h - 0.18, 0.08, 0, 0.18 + (h - 0.18) / 2, -d / 2 + 0.05, 0.03, 0.22);
+      box(c, w - 0.04, h - 0.18, 0.08, 0, 0.18 + (h - 0.18) / 2, d / 2 - 0.05, 0.03, 0.22);
+      box(c, 0.08, h - 0.18, d - 0.14, -w / 2 + 0.05, 0.18 + (h - 0.18) / 2, 0, 0.03, 0.22);
+      box(c, 0.08, h - 0.18, d - 0.14, w / 2 - 0.05, 0.18 + (h - 0.18) / 2, 0, 0.03, 0.22);
+      const waterY = h * 0.68;
+      const waterMesh = new Mesh(
+        new BoxGeometry(w - 0.21, 0.028, d - 0.21),
+        new MeshStandardMaterial({ color: '#9edaf0', roughness: 0.1, metalness: 0.12, transparent: true, opacity: 0.78 }),
+      );
+      waterMesh.position.set(0, waterY, 0);
+      group.add(waterMesh);
+      // 4 sculpted brass claw feet
+      for (const [fx, fz] of [[-w * 0.34, -d * 0.3], [w * 0.34, -d * 0.3], [-w * 0.34, d * 0.3], [w * 0.34, d * 0.3]] as const) {
+        cyl(BRASS, 0.028, 0.042, 0.12, fx, 0.06, fz, 12, 0.26, 0.78);
+        const claw = new Mesh(new SphereGeometry(0.036, 10, 8), mat(BRASS, 0.26, '#000000', 0, 0.78));
+        claw.scale.set(1.2, 0.65, 1.2);
+        claw.position.set(fx, 0.024, fz);
+        group.add(claw);
+      }
+      // Vintage brass faucet standpipe + spout + twin cross-handles
+      cyl(BRASS, 0.016, 0.022, 0.2, -w / 2 + 0.06, h + 0.08, 0, 12, 0.25, 0.8);
+      box(BRASS, 0.16, 0.022, 0.026, -w / 2 + 0.13, h + 0.17, 0, 0.008, 0.25, 0.8);
+      cyl(BRASS, 0.013, 0.013, 0.035, -w / 2 + 0.195, h + 0.15, 0, 10, 0.25, 0.8);
+      for (const sz of [-0.1, 0.1]) {
+        cyl(BRASS, 0.013, 0.016, 0.05, -w / 2 + 0.06, h + 0.025, sz, 10, 0.25, 0.8);
+        box(BRASS, 0.016, 0.014, 0.044, -w / 2 + 0.06, h + 0.052, sz, 0.004, 0.25, 0.8);
+      }
+      group.add(createTubWaterRig(item.id, {
+        faucetX: -w / 2 + 0.195,
+        faucetY: h + 0.135,
+        faucetZ: 0,
+        waterY: waterY + 0.014,
+        tubW: w - 0.26,
+        tubD: d - 0.26,
+      }));
+      break;
+    }
     case 'shower_stall': {
-      box('#eef3f8', w, 0.1, d, 0, 0.05, 0, 0.02);
-      const glassMat = new MeshStandardMaterial({ color: c, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.34 });
+      // Glass shower stall: tiled tray + drain, chrome frame, hinged glass entry door, rainfall showerhead, mixer dials, soap caddy & animated rainfall/steam rig
+      box('#eef3f8', w, 0.1, d, 0, 0.05, 0, 0.02, 0.35);
+      cyl('#b9c4d0', 0.055, 0.055, 0.008, 0, 0.102, 0, 16, 0.22, 0.82);
+      const glassMat = new MeshStandardMaterial({ color: c, roughness: 0.1, metalness: 0.12, transparent: true, opacity: 0.3, depthWrite: false });
+      // Back & left glass enclosure walls
       const backG = new Mesh(new BoxGeometry(w - 0.08, h - 0.16, 0.02), glassMat);
       backG.position.set(0, h / 2 + 0.04, -d / 2 + 0.04);
       group.add(backG);
-      const sideG = new Mesh(new BoxGeometry(0.02, h - 0.16, d - 0.08), glassMat);
-      sideG.position.set(-w / 2 + 0.04, h / 2 + 0.04, 0);
-      group.add(sideG);
-      const frontG = new Mesh(new BoxGeometry(w * 0.56, h - 0.16, 0.02), glassMat);
-      frontG.position.set(-w * 0.18, h / 2 + 0.04, d / 2 - 0.04);
-      group.add(frontG);
+      const leftG = new Mesh(new BoxGeometry(0.02, h - 0.16, d - 0.08), glassMat);
+      leftG.position.set(-w / 2 + 0.04, h / 2 + 0.04, 0);
+      group.add(leftG);
+      const rightG = new Mesh(new BoxGeometry(0.02, h - 0.16, d - 0.08), glassMat);
+      rightG.position.set(w / 2 - 0.04, h / 2 + 0.04, 0);
+      group.add(rightG);
+      // Hinged front glass door on pivot (swings open when stepping in/out!)
+      const doorW = w - 0.12;
+      const doorH = h - 0.18;
+      const doorPivot = new Group();
+      doorPivot.position.set(w / 2 - 0.06, h / 2 + 0.04, d / 2 - 0.04);
+      group.add(doorPivot);
+      const doorPane = new Mesh(new BoxGeometry(doorW, doorH, 0.02), glassMat);
+      doorPane.position.set(-doorW / 2, 0, 0);
+      doorPivot.add(doorPane);
+      cyl('#cfd6de', 0.01, 0.01, 0.24, -doorW + 0.09, -0.05, 0.028, 10, 0.2, 0.85, doorPivot);
+      // Chrome corner posts & top frame rails
       for (const [px, pz] of [[-w / 2 + 0.03, -d / 2 + 0.03], [w / 2 - 0.03, -d / 2 + 0.03], [-w / 2 + 0.03, d / 2 - 0.03], [w / 2 - 0.03, d / 2 - 0.03]] as const) {
-        box(METAL, 0.035, h - 0.1, 0.035, px, h / 2 + 0.05, pz, 0.008);
+        box('#cfd6de', 0.032, h - 0.1, 0.032, px, h / 2 + 0.05, pz, 0.008, 0.22, 0.8);
       }
-      box(METAL, w, 0.035, 0.035, 0, h - 0.02, -d / 2 + 0.03, 0.008);
-      box(METAL, w, 0.035, 0.035, 0, h - 0.02, d / 2 - 0.03, 0.008);
-      cyl(METAL, 0.018, 0.018, 1.32, 0, 1.24, -d / 2 + 0.1, 10);
-      cyl(METAL, 0.085, 0.025, 0.04, 0, 1.88, -d / 2 + 0.24, 14);
+      box('#cfd6de', w, 0.032, 0.032, 0, h - 0.02, -d / 2 + 0.03, 0.008, 0.22, 0.8);
+      box('#cfd6de', w, 0.032, 0.032, 0, h - 0.02, d / 2 - 0.03, 0.008, 0.22, 0.8);
+      // Chrome shower riser column, thermostatic mixer bar, overhead rainfall arm & wide rainfall head
+      cyl('#cfd6de', 0.016, 0.016, 1.08, 0, 1.46, -d / 2 + 0.09, 12, 0.2, 0.85);
+      box('#cfd6de', 0.22, 0.042, 0.05, 0, 1.05, -d / 2 + 0.095, 0.01, 0.2, 0.85);
+      for (const sx of [-0.08, 0.08]) {
+        cyl('#cfd6de', 0.022, 0.022, 0.03, sx, 1.05, -d / 2 + 0.125, 12, 0.2, 0.85).rotation.x = Math.PI / 2;
+      }
+      box('#cfd6de', 0.026, 0.026, 0.38, 0, 1.98, -d / 2 + 0.27, 0.008, 0.2, 0.85);
+      cyl('#cfd6de', 0.12, 0.13, 0.026, 0, 1.95, -d / 2 + 0.44, 20, 0.18, 0.88);
+      // Corner soap caddy with shampoo & conditioner bottles
+      box(WOOD, 0.24, 0.022, 0.12, -w * 0.26, 1.12, -d / 2 + 0.11, 0.006);
+      cyl('#76a78a', 0.024, 0.026, 0.12, -w * 0.31, 1.19, -d / 2 + 0.11, 10);
+      cyl('#e59a59', 0.022, 0.024, 0.1, -w * 0.22, 1.18, -d / 2 + 0.11, 10);
+      // Animated rainfall water streams, splash ripples & warm steam
+      group.add(createShowerWaterRig(item.id, {
+        topY: 1.92,
+        bottomY: 0.105,
+        centerX: 0,
+        centerZ: -d / 2 + 0.44,
+        spread: 0.17,
+        doorPivot,
+      }));
+      break;
+    }
+    case 'wall_shower': {
+      // Open wall shower (no stall!): low-profile slate floor drain pad, chrome riser column, thermostatic mixer,
+      // docked handheld wand, soap ledge with bottles, overhead rainfall head & animated rainfall/steam rig
+      // Sleek low-profile wet-room floor drain pad + recessed chrome linear drain
+      box('#7a828e', w, 0.026, d, 0, 0.013, 0, 0.01, 0.65);
+      box('#cfd6de', w * 0.62, 0.008, 0.06, 0, 0.028, -d * 0.24, 0.003, 0.2, 0.85);
+      // Wall mounting plate & chrome riser column at the back edge
+      const backZ = -d / 2 + 0.05;
+      box('#cfd6de', 0.09, 0.22, 0.028, 0, 1.06, backZ - 0.01, 0.008, 0.2, 0.85);
+      cyl('#cfd6de', 0.016, 0.016, 1.06, 0, 1.5, backZ + 0.02, 12, 0.2, 0.85);
+      // Top wall support bracket
+      box('#cfd6de', 0.055, 0.055, 0.05, 0, 1.88, backZ, 0.008, 0.2, 0.85);
+      // Thermostatic mixer bar with twin temperature & flow dials
+      box('#cfd6de', 0.24, 0.044, 0.055, 0, 1.06, backZ + 0.03, 0.012, 0.2, 0.85);
+      for (const sx of [-0.09, 0.09]) {
+        cyl('#cfd6de', 0.024, 0.024, 0.034, sx, 1.06, backZ + 0.062, 12, 0.2, 0.85).rotation.x = Math.PI / 2;
+      }
+      // Handheld shower wand docked on right side of riser
+      cyl('#cfd6de', 0.012, 0.01, 0.16, 0.11, 1.32, backZ + 0.045, 10, 0.2, 0.85).rotation.z = -0.18;
+      cyl('#cfd6de', 0.034, 0.022, 0.032, 0.13, 1.4, backZ + 0.052, 12, 0.2, 0.85).rotation.x = 0.45;
+      // Overhead rainfall shower arm extending forward + wide rainfall showerhead
+      box('#cfd6de', 0.026, 0.026, 0.36, 0, 1.99, backZ + 0.18, 0.008, 0.2, 0.85);
+      cyl('#cfd6de', 0.13, 0.14, 0.026, 0, 1.96, backZ + 0.34, 22, 0.18, 0.88);
+      // Floating soap ledge with shampoo & body-wash bottles
+      box(WOOD, 0.26, 0.024, 0.12, -0.16, 1.18, backZ + 0.04, 0.006);
+      cyl(c, 0.025, 0.026, 0.13, -0.21, 1.255, backZ + 0.04, 12);
+      cyl('#e59a59', 0.022, 0.024, 0.1, -0.12, 1.24, backZ + 0.04, 12);
+      // Animated rainfall water streams, splash ripples & warm steam
+      group.add(createShowerWaterRig(item.id, {
+        topY: 1.93,
+        bottomY: 0.03,
+        centerX: 0,
+        centerZ: backZ + 0.34,
+        spread: 0.18,
+      }));
       break;
     }
     case 'bath_caddy':
@@ -675,19 +1202,56 @@ export function buildFurnitureMesh(
       cyl('#fffcf6', 0.058, 0.058, 0.12, 0, 0, 0.075, 16).rotation.z = Math.PI / 2;
       box('#fffcf6', 0.11, 0.12, 0.008, 0, -0.06, 0.125, 0.003);
       break;
-    case 'bathroom_vanity':
-      box(c, w, h - 0.12, d, 0, (h - 0.12) / 2, 0, 0.025);
-      box('#f3f5f8', w + 0.02, 0.12, d + 0.02, 0, h - 0.06, 0, 0.025);
-      box('#d8e2ec', w * 0.56, 0.02, d * 0.58, 0, h - 0.002, 0.02, 0.01);
-      cyl(METAL, 0.016, 0.02, 0.12, 0, h + 0.05, -d * 0.34, 10);
-      box(METAL, 0.026, 0.02, 0.09, 0, h + 0.1, -d * 0.28, 0.008);
-      box(DARK_WOOD, 0.08, 0.024, 0.025, 0, h * 0.56, d / 2 + 0.012, 0.008);
+    case 'bathroom_vanity': {
+      // Cozy bathroom vanity: tapered feet, twin shaker doors, faux top apron, sculpted ceramic basin rim with drain & chrome gooseneck faucet
+      const legH = 0.09;
+      const topH = 0.065;
+      const bodyH = h - legH - topH;
+      taperedLegs(DARK_WOOD, w - 0.04, d - 0.04, legH, 0.022, 0.015, 0.05);
+      box(c, w, bodyH, d - 0.02, 0, legH + bodyH / 2, -0.01, 0.016);
+      // Ceramic countertop slab + raised basin rim & recessed inner bowl
+      box('#f4f6f9', w + 0.024, topH, d + 0.024, 0, h - topH / 2, 0, 0.018, 0.3);
+      box('#f4f6f9', w * 0.56, 0.024, d * 0.62, 0, h + 0.008, 0.03, 0.01, 0.25);
+      box('#d4e3ee', w * 0.48, 0.012, d * 0.52, 0, h + 0.016, 0.03, 0.006, 0.15, 0.1);
+      cyl(METAL, 0.02, 0.02, 0.008, 0, h + 0.02, 0.03, 12, 0.25, 0.8);
+      // Chrome gooseneck faucet + twin hot/cold knobs
+      cyl('#cfd6de', 0.012, 0.016, 0.13, 0, h + 0.065, -d * 0.34, 12, 0.2, 0.85);
+      box('#cfd6de', 0.022, 0.02, 0.11, 0, h + 0.125, -d * 0.27, 0.008, 0.2, 0.85);
+      cyl('#cfd6de', 0.011, 0.011, 0.032, 0, h + 0.11, -d * 0.21, 10, 0.2, 0.85);
+      for (const sx of [-0.09, 0.09]) {
+        cyl('#cfd6de', 0.014, 0.016, 0.035, sx, h + 0.018, -d * 0.34, 10, 0.2, 0.85);
+        box('#cfd6de', 0.042, 0.012, 0.012, sx, h + 0.036, -d * 0.34, 0.004, 0.2, 0.85);
+      }
+      // Top faux drawer trim + twin shaker doors with brass knobs
+      const doorW = (w - 0.1) / 2;
+      const doorH = bodyH - 0.18;
+      box(CREAM, w - 0.08, 0.1, 0.018, 0, legH + bodyH - 0.075, d / 2 - 0.005, 0.006);
+      shakerDoor(c, CREAM, doorW, doorH, -doorW / 2 - 0.01, legH + doorH / 2 + 0.03, d / 2 - 0.006, 'top-right', BRASS);
+      shakerDoor(c, CREAM, doorW, doorH, doorW / 2 + 0.01, legH + doorH / 2 + 0.03, d / 2 - 0.006, 'top-left', BRASS);
+      group.add(createSinkWaterRig(item.id, {
+        faucetX: 0,
+        faucetY: h + 0.098,
+        faucetZ: -d * 0.21,
+        basinY: h + 0.022,
+        basinW: w * 0.44,
+        basinD: d * 0.44,
+      }));
       break;
+    }
     case 'pedestal_sink':
       cyl(c, 0.095, 0.12, h - 0.14, 0, (h - 0.14) / 2, -0.02, 16);
       box(c, w, 0.15, d, 0, h - 0.075, 0, 0.04);
       box('#d8e2ec', w * 0.72, 0.02, d * 0.62, 0, h - 0.002, 0.02, 0.01);
       cyl(METAL, 0.015, 0.018, 0.11, 0, h + 0.05, -d * 0.32, 10);
+      box(METAL, 0.022, 0.018, 0.09, 0, h + 0.1, -d * 0.24, 0.006, 0.2, 0.85);
+      group.add(createSinkWaterRig(item.id, {
+        faucetX: 0,
+        faucetY: h + 0.092,
+        faucetZ: -d * 0.18,
+        basinY: h + 0.009,
+        basinW: w * 0.62,
+        basinD: d * 0.5,
+      }));
       break;
     case 'hairdryer':
       cyl(c, 0.048, 0.055, 0.18, 0, 0.16, 0, 14).rotation.z = Math.PI / 2;
@@ -698,7 +1262,7 @@ export function buildFurnitureMesh(
       cyl(c, 0.065, 0.07, 0.02, 0, 0.01, 0, 14);
       cyl(c, 0.014, 0.016, 0.14, 0, 0.08, 0, 10);
       cyl(c, 0.105, 0.105, 0.022, 0, 0.22, 0, 20).rotation.x = Math.PI / 2;
-      cyl('#d8edf5', 0.09, 0.09, 0.025, 0, 0.22, 0.002, 20).rotation.x = Math.PI / 2;
+      addMirrorPane(new CircleGeometry(0.09, 22), 0, 0.22, 0.014);
       break;
     case 'makeup_palette': {
       box(c, w, 0.032, d, 0, 0.016, 0, 0.01);
@@ -809,111 +1373,469 @@ export function buildFurnitureMesh(
       }
       break;
     // ── Cabinets ────────────────────────────────────────────────────────
-    case 'arched_bookcase':
-      box(c, w, h - 0.32, d, 0, (h - 0.32) / 2, 0, 0.02);
-      cyl(c, w / 2, w / 2, d, 0, h - w / 2, 0, 20).rotation.x = Math.PI / 2;
-      box('#d8e6e2', w - 0.12, h - 0.66, 0.03, 0, h * 0.52, -d / 2 + 0.05, 0.01);
-      for (const sy of [0.46, 0.86, 1.26, 1.62]) {
-        box(c, w - 0.06, 0.035, d - 0.04, 0, sy, 0.01, 0.01);
+    case 'arched_bookcase': {
+      // True hollow arched bookcase: extruded curved arch crown, recessed sage backing,
+      // open shelves with curated books/decor, and shaker-door lower cabinet on tapered feet
+      const t = 0.048;
+      const outerR = w / 2;
+      const innerR = outerR - t;
+      const archY = h - outerR;
+      const footH = 0.08;
+      const cabH = 0.42;
+      const cabTopY = footH + cabH;
+
+      // Tapered wood feet + bottom apron rail
+      taperedLegs(DARK_WOOD, w - 0.02, d - 0.02, footH, 0.024, 0.015, 0.05);
+      box(c, w, 0.04, d, 0, footH + 0.02, 0, 0.01);
+
+      // Solid lower cabinet base (y ∈ [footH, cabTopY]) with twin recessed shaker doors
+      box(c, w, cabH, d - 0.016, 0, footH + cabH / 2, -0.008, 0.014);
+      box(c, w + 0.02, 0.034, d + 0.014, 0, cabTopY, 0.004, 0.01);
+      const doorW = (w - 0.1) / 2;
+      const doorH = cabH - 0.08;
+      shakerDoor(c, CREAM, doorW, doorH, -doorW / 2 - 0.012, footH + cabH / 2, d / 2 - 0.006, 'right', BRASS);
+      shakerDoor(c, CREAM, doorW, doorH, doorW / 2 + 0.012, footH + cabH / 2, d / 2 - 0.006, 'left', BRASS);
+
+      // Left & right side walls rising from lower cabinet to arch spring line
+      const wallH = archY - cabTopY;
+      for (const s of [-1, 1]) {
+        box(c, t, wallH, d, s * (outerR - t / 2), cabTopY + wallH / 2, 0, 0.01);
       }
-      box(CREAM, w - 0.14, 0.26, 0.03, 0, 0.22, d / 2 - 0.01, 0.01);
-      break;
-    case 'sideboard':
-      box(WOOD, w, 0.06, d, 0, h - 0.03, 0, 0.015);
-      box(c, w - 0.04, h - 0.18, d - 0.04, 0, 0.12 + (h - 0.18) / 2, 0, 0.02);
-      for (const [lx, lz] of [[-w / 2 + 0.08, -d / 2 + 0.08], [w / 2 - 0.08, -d / 2 + 0.08], [-w / 2 + 0.08, d / 2 - 0.08], [w / 2 - 0.08, d / 2 - 0.08]] as const) {
-        box(DARK_WOOD, 0.05, 0.14, 0.05, lx, 0.07, lz, 0.01);
+
+      // Hollow smooth extruded arch crown ring (outer semicircle minus inner semicircle)
+      const archRing = new Shape();
+      archRing.absarc(0, 0, outerR, 0, Math.PI, false);
+      archRing.lineTo(-innerR, 0);
+      archRing.absarc(0, 0, innerR, Math.PI, 0, true);
+      archRing.closePath();
+      const ringGeo = new ExtrudeGeometry(archRing, { depth: d, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2, curveSegments: 28 });
+      const ringMesh = new Mesh(ringGeo, mat(c, 0.82));
+      ringMesh.position.set(0, archY, -d / 2);
+      ringMesh.castShadow = true;
+      ringMesh.receiveShadow = true;
+      group.add(ringMesh);
+
+      // Curved arched back panel (wood exterior + warm sage-cream interior backing)
+      const backShape = new Shape();
+      backShape.moveTo(-outerR + 0.01, cabTopY);
+      backShape.lineTo(-outerR + 0.01, archY);
+      backShape.absarc(0, archY, outerR - 0.01, Math.PI, 0, true);
+      backShape.lineTo(outerR - 0.01, cabTopY);
+      backShape.closePath();
+      const backGeo = new ExtrudeGeometry(backShape, { depth: 0.022, bevelEnabled: false, curveSegments: 24 });
+      const backMesh = new Mesh(backGeo, mat(c, 0.85));
+      backMesh.position.set(0, 0, -d / 2);
+      backMesh.castShadow = true;
+      backMesh.receiveShadow = true;
+      group.add(backMesh);
+
+      const innerBackShape = new Shape();
+      innerBackShape.moveTo(-innerR, cabTopY + 0.01);
+      innerBackShape.lineTo(-innerR, archY);
+      innerBackShape.absarc(0, archY, innerR, Math.PI, 0, true);
+      innerBackShape.lineTo(innerR, cabTopY + 0.01);
+      innerBackShape.closePath();
+      const innerBackMesh = new Mesh(new ShapeGeometry(innerBackShape, 24), mat('#d8e6e2', 0.9));
+      innerBackMesh.position.set(0, 0, -d / 2 + 0.025);
+      innerBackMesh.receiveShadow = true;
+      group.add(innerBackMesh);
+
+      // 3 open interior shelves inside the arched alcove (clipped cleanly to arch width)
+      const shelfYs = [0.86, 1.22, 1.56];
+      for (const sy of shelfYs) {
+        const dy = Math.max(0, sy - archY);
+        const halfW = dy > 0 ? Math.sqrt(Math.max(0.02, innerR * innerR - dy * dy)) : innerR;
+        box(c, halfW * 2 + 0.01, 0.032, d - 0.04, 0, sy, 0.008, 0.008);
       }
-      box(DARK_WOOD, 0.02, h - 0.24, 0.02, 0, 0.12 + (h - 0.18) / 2, d / 2 - 0.01, 0.005);
-      for (const sx of [-0.08, 0.08]) {
-        cyl(METAL, 0.018, 0.018, 0.03, sx, h * 0.56, d / 2, 10).rotation.x = Math.PI / 2;
-      }
-      break;
-    case 'tall_cabinet':
-      box(WOOD, w, h, d, 0, h / 2, 0, 0.02);
-      box(c, w - 0.1, h - 0.16, 0.03, 0, h / 2, d / 2 - 0.005, 0.012);
-      cyl(METAL, 0.018, 0.018, 0.03, -w * 0.26, h * 0.52, d / 2 + 0.015, 10).rotation.x = Math.PI / 2;
-      break;
-    case 'mirror_wardrobe':
-      box(c, w, h, d, 0, h / 2, 0, 0.025);
-      for (const sx of [-w * 0.23, w * 0.23]) {
-        box('#d8edf5', w * 0.4, h - 0.24, 0.025, sx, h * 0.52, d / 2 - 0.005, 0.01);
-        cyl(METAL, 0.016, 0.016, 0.03, sx > 0 ? 0.06 : -0.06, h * 0.5, d / 2 + 0.015, 10).rotation.x = Math.PI / 2;
-      }
-      break;
-    case 'chest_drawers':
-      box(c, w, h - 0.06, d, 0, 0.06 + (h - 0.06) / 2, 0, 0.02);
-      for (let i = 0; i < 4; i++) {
-        const dy = 0.18 + i * 0.22;
-        box('#eef1f5', w - 0.08, 0.18, 0.025, 0, dy, d / 2 - 0.005, 0.01);
-        box(METAL, 0.14, 0.02, 0.025, 0, dy, d / 2 + 0.012, 0.006);
-      }
-      break;
-    case 'rolling_drawers':
-      box(c, w, h - 0.08, d, 0, 0.08 + (h - 0.08) / 2, 0, 0.025);
-      for (const dy of [0.2, 0.36, 0.52]) {
-        box('#f6f8fa', w - 0.08, 0.13, 0.02, 0, dy, d / 2 - 0.005, 0.008);
-        box(METAL, 0.12, 0.018, 0.02, 0, dy + 0.02, d / 2 + 0.01, 0.005);
-      }
-      for (const [cx, cz] of [[-w * 0.34, -d * 0.34], [w * 0.34, -d * 0.34], [-w * 0.34, d * 0.34], [w * 0.34, d * 0.34]] as const) {
-        cyl('#3a404a', 0.035, 0.035, 0.04, cx, 0.035, cz, 10).rotation.z = Math.PI / 2;
-      }
-      break;
-    case 'cube_shelf':
-      box(c, w, 0.05, d, 0, 0.025, 0, 0.01);
-      box(c, w, 0.05, d, 0, h - 0.025, 0, 0.01);
-      for (const sx of [-w / 2 + 0.025, -w / 6, w / 6, w / 2 - 0.025]) {
-        box(c, 0.045, h, d, sx, h / 2, 0, 0.01);
-      }
-      for (const sy of [h * 0.34, h * 0.67]) {
-        box(WOOD, w - 0.04, 0.035, d - 0.02, 0, sy, 0, 0.008);
-      }
-      box(c, w - 0.06, h * 0.3, 0.025, 0, h * 0.17, d / 2 - 0.01, 0.008);
-      break;
-    case 'display_case': {
-      box(c, w, h * 0.44, d, 0, h * 0.22, 0, 0.025);
-      const glassMat = new MeshStandardMaterial({ color: '#d8edf5', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.38 });
-      const topG = new Mesh(new BoxGeometry(w - 0.06, h * 0.52, d - 0.08), glassMat);
-      topG.position.set(0, h * 0.7, -0.02);
-      group.add(topG);
-      box(WOOD, w - 0.1, 0.03, d * 0.62, 0, h * 0.68, -0.02, 0.01);
-      box(WOOD, w, 0.045, d * 0.38, 0, h - 0.022, -d * 0.28, 0.01);
+
+      // Curated cozy decor inside the open arched shelves
+      // Lower alcove (on cabinet top)
+      shelfBooks(cabTopY + 0.017, -innerR + 0.05, 0.01, ['#497766', '#ce6542', '#d9a441', '#5b6e82'], true);
+      cyl(CREAM, 0.065, 0.048, 0.14, 0.16, cabTopY + 0.087, 0.01, 16);
+      cyl('#76a78a', 0.02, 0.055, 0.09, 0.16, cabTopY + 0.19, 0.01, 12);
+      // Shelf 1 (y = 0.86)
+      box('#9e5463', 0.19, 0.036, 0.16, -0.14, 0.86 + 0.034, 0.01, 0.006);
+      box(CREAM, 0.17, 0.032, 0.14, -0.14, 0.86 + 0.068, 0.01, 0.006);
+      cyl(BRASS, 0.042, 0.042, 0.08, -0.14, 0.86 + 0.124, 0.01, 14, 0.3, 0.72);
+      shelfBooks(0.86 + 0.016, 0.04, 0.01, ['#6e4730', '#e59a59', '#76a78a', '#5b6e82']);
+      // Shelf 2 (y = 1.22)
+      shelfBooks(1.22 + 0.016, -0.26, 0.01, ['#ce6542', '#497766', '#d9a441'], true);
+      cyl('#e59a59', 0.05, 0.038, 0.09, 0.12, 1.22 + 0.061, 0.01, 14);
+      const trailingLeaf = new Mesh(new SphereGeometry(0.062, 10, 8), mat(LEAF, 0.85));
+      trailingLeaf.scale.set(1.2, 0.85, 1.0);
+      trailingLeaf.position.set(0.12, 1.22 + 0.135, 0.02);
+      group.add(trailingLeaf);
+      // Top arched niche (y = 1.56)
+      cyl(CREAM, 0.048, 0.062, 0.14, -0.06, 1.56 + 0.086, 0.01, 16);
+      cyl(DARK_WOOD, 0.034, 0.042, 0.1, 0.08, 1.56 + 0.066, 0.02, 14);
       break;
     }
-    case 'console_table':
-      box(c, w, 0.2, d, 0, h - 0.1, 0, 0.02);
-      for (const sx of [-w * 0.24, w * 0.24]) {
-        box(CREAM, w * 0.42, 0.13, 0.025, sx, h - 0.1, d / 2 - 0.005, 0.008);
-        box(DARK_WOOD, 0.08, 0.018, 0.02, sx, h - 0.1, d / 2 + 0.01, 0.005);
-      }
-      for (const [lx, lz] of [[-w / 2 + 0.08, -d / 2 + 0.07], [w / 2 - 0.08, -d / 2 + 0.07], [-w / 2 + 0.08, d / 2 - 0.07], [w / 2 - 0.08, d / 2 - 0.07]] as const) {
-        cyl(DARK_WOOD, 0.022, 0.016, h - 0.18, lx, (h - 0.18) / 2, lz, 10);
-      }
-      break;
-    case 'tv_stand':
-      box(c, w, h - 0.14, d, 0, 0.14 + (h - 0.14) / 2, 0, 0.05);
-      box('#dde2ea', w * 0.44, h - 0.24, 0.03, 0, 0.14 + (h - 0.14) / 2, d / 2 - 0.005, 0.012);
-      for (const [lx, lz] of [[-w * 0.38, -d * 0.34], [w * 0.38, -d * 0.34], [-w * 0.38, d * 0.34], [w * 0.38, d * 0.34]] as const) {
-        cyl(DARK_WOOD, 0.022, 0.016, 0.15, lx, 0.075, lz, 10);
-      }
-      break;
-    case 'metal_nightstand':
-      box(c, w, 0.24, d, 0, h - 0.12, 0, 0.02);
-      box(CREAM, w - 0.1, 0.15, 0.025, 0, h - 0.12, d / 2 - 0.005, 0.008);
-      for (const sx of [-w / 2 + 0.02, w / 2 - 0.02]) {
-        box(METAL, 0.028, h - 0.02, 0.028, sx, (h - 0.02) / 2, -d / 2 + 0.02, 0.006);
-        box(METAL, 0.028, h - 0.02, 0.028, sx, (h - 0.02) / 2, d / 2 - 0.02, 0.006);
-        box(METAL, 0.028, 0.028, d, sx, 0.014, 0, 0.006);
+    case 'sideboard': {
+      // Mid-century 3-bay credenza: overhanging wood top, splayed tapered legs, twin shaker doors + center stacked drawers
+      const legH = 0.16;
+      const topH = 0.048;
+      const bodyH = h - legH - topH;
+      const bodyY = legH + bodyH / 2;
+      taperedLegs(DARK_WOOD, w - 0.06, d - 0.04, legH, 0.024, 0.015, 0.07);
+      // Under-apron stretcher
+      box(DARK_WOOD, w - 0.14, 0.032, d - 0.1, 0, legH - 0.006, 0, 0.008);
+      // Main case & overhanging beveled oak top
+      box(c, w - 0.04, bodyH, d - 0.03, 0, bodyY, -0.01, 0.016);
+      box(WOOD, w + 0.02, topH, d + 0.015, 0, h - topH / 2, 0, 0.014);
+      // Left & right shaker cabinet doors
+      const bayW = (w - 0.14) / 3;
+      shakerDoor(c, CREAM, bayW - 0.01, bodyH - 0.06, -bayW - 0.01, bodyY, d / 2 - 0.014, 'right', BRASS);
+      shakerDoor(c, CREAM, bayW - 0.01, bodyH - 0.06, bayW + 0.01, bodyY, d / 2 - 0.014, 'left', BRASS);
+      // Center bay: 3 stacked drawers with brass pulls (indexed top-to-bottom: 0 = Top, 1 = Middle, 2 = Bottom)
+      const drwH = (bodyH - 0.1) / 3;
+      for (let i = 0; i < 3; i++) {
+        const dy = legH + 0.04 + drwH / 2 + i * (drwH + 0.012);
+        drawerFront(c, CREAM, bayW - 0.015, drwH, 0, dy, d / 2 - 0.014, 'bar', BRASS, 2 - i, d * 0.68);
       }
       break;
-    case 'clothing_rack':
+    }
+    case 'tall_cabinet': {
+      // Tall glass-front curio/linen cabinet: tapered feet, lower double drawers, hollow upper glazed alcove with shelves & props, crown molding
+      const legH = 0.1;
+      const lowerH = 0.56;
+      const crownH = 0.05;
+      const upperTop = h - crownH;
+      const upperBot = legH + lowerH;
+      const upperH = upperTop - upperBot;
+      const t = 0.042;
+      taperedLegs(DARK_WOOD, w - 0.02, d - 0.02, legH, 0.024, 0.015, 0.05);
+      // Lower closed drawer section
+      box(WOOD, w, lowerH, d - 0.016, 0, legH + lowerH / 2, -0.008, 0.014);
+      box(WOOD, w + 0.025, 0.036, d + 0.02, 0, upperBot, 0.004, 0.01);
+      const drwH = (lowerH - 0.1) / 2;
+      drawerFront(c, CREAM, w - 0.08, drwH, 0, legH + 0.04 + drwH / 2, d / 2 - 0.006, 'bar', BRASS, 1, d * 0.68);
+      drawerFront(c, CREAM, w - 0.08, drwH, 0, legH + 0.06 + drwH * 1.5, d / 2 - 0.006, 'bar', BRASS, 0, d * 0.68);
+      // Hollow upper cabinet shell (side walls + back + crown)
+      for (const s of [-1, 1]) {
+        box(WOOD, t, upperH, d, s * (w / 2 - t / 2), upperBot + upperH / 2, 0, 0.01);
+      }
+      box(CREAM, w - t * 2 + 0.01, upperH, 0.026, 0, upperBot + upperH / 2, -d / 2 + 0.015, 0.005);
+      box(WOOD, w + 0.045, crownH, d + 0.035, 0, h - crownH / 2, 0.006, 0.012);
+      // 2 interior shelves + neatly folded linens & ceramic vase
+      const s1 = upperBot + upperH * 0.34;
+      const s2 = upperBot + upperH * 0.67;
+      for (const sy of [s1, s2]) {
+        box(WOOD, w - t * 2, 0.028, d - 0.05, 0, sy, -0.004, 0.006);
+      }
+      box('#76a78a', w * 0.56, 0.055, d * 0.55, -0.02, upperBot + 0.045, -0.01, 0.016);
+      box(CREAM, w * 0.52, 0.05, d * 0.52, -0.02, upperBot + 0.095, -0.01, 0.016);
+      cyl('#e59a59', 0.058, 0.045, 0.14, -0.1, s1 + 0.084, -0.01, 14);
+      shelfBooks(s1 + 0.014, 0.02, -0.01, ['#497766', '#ce6542', '#d9a441']);
+      cyl(CREAM, 0.065, 0.05, 0.16, 0.04, s2 + 0.094, -0.01, 14);
+      box('#5b6e82', 0.18, 0.045, 0.16, -0.12, s2 + 0.036, -0.01, 0.008);
+      // Framed glass-pane upper door with brass handle
+      const doorW = w - 0.06;
+      const doorH = upperH - 0.04;
+      const doorY = upperBot + upperH / 2;
+      const rail = 0.046;
+      const dz = d / 2 - 0.006;
+      box(c, doorW, rail, 0.024, 0, doorY + doorH / 2 - rail / 2, dz, 0.006);
+      box(c, doorW, rail, 0.024, 0, doorY - doorH / 2 + rail / 2, dz, 0.006);
+      box(c, rail, doorH - rail * 2 + 0.004, 0.024, -doorW / 2 + rail / 2, doorY, dz, 0.006);
+      box(c, rail, doorH - rail * 2 + 0.004, 0.024, doorW / 2 - rail / 2, doorY, dz, 0.006);
+      // Subtle center muntin cross
+      box(c, doorW - rail * 1.8, 0.02, 0.016, 0, doorY, dz, 0.004);
+      const glassPane = new Mesh(
+        new PlaneGeometry(doorW - rail * 1.8, doorH - rail * 1.8),
+        new MeshStandardMaterial({ color: '#d8edf5', roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false }),
+      );
+      glassPane.position.set(0, doorY, dz);
+      group.add(glassPane);
+      cyl(BRASS, 0.007, 0.007, 0.12, -doorW / 2 + rail * 0.9, doorY - 0.06, dz + 0.024, 10, 0.3, 0.72);
+      break;
+    }
+    case 'mirror_wardrobe': {
+      // Interactive full-height mirrored wardrobe: hollow clothes-filled interior + hinged twin beveled mirror doors
+      const plinthH = 0.09;
+      const crownH = 0.055;
+      const t = 0.044;
+      const bodyH = h - plinthH - crownH;
+      const bodyY = plinthH + bodyH / 2;
+      const innerW = w - t * 2;
+      box(DARK_WOOD, w - 0.04, plinthH, d - 0.04, 0, plinthH / 2, -0.01, 0.01);
+      box(c, w + 0.05, crownH, d + 0.04, 0, h - crownH / 2, 0.008, 0.014);
+      // Hollow wardrobe carcass (side walls, warm back panel, floor deck)
+      for (const s of [-1, 1]) {
+        box(c, t, bodyH, d - 0.02, s * (w / 2 - t / 2), bodyY, -0.01, 0.01);
+      }
+      box(CREAM, innerW + 0.01, bodyH, 0.026, 0, bodyY, -d / 2 + 0.016, 0.005);
+      box(WOOD, innerW, 0.028, d - 0.04, 0, plinthH + 0.014, -0.01, 0.005);
+      // Cozy clothes, shelf & shoes inside!
+      buildWardrobeInterior(innerW, plinthH + 0.028, h - crownH - 0.02, d - 0.08);
+      // Hinged twin beveled mirror doors with stylized glossy mirror glass
+      const doorW = (w - t * 2 - 0.012) / 2;
+      const doorH = bodyH - 0.04;
+      const rail = 0.046;
+      const leftPivot = new Group();
+      leftPivot.position.set(-w / 2 + t, bodyY, d / 2 - 0.01);
+      const rightPivot = new Group();
+      rightPivot.position.set(w / 2 - t, bodyY, d / 2 - 0.01);
+      group.add(leftPivot, rightPivot);
+      for (const [piv, dir] of [[leftPivot, 1], [rightPivot, -1]] as const) {
+        const dx = dir * (doorW / 2);
+        // Backboard so the inside of the swinging mirror door looks clean when opened
+        box(WOOD, doorW - 0.01, doorH - 0.01, 0.012, dx, 0, -0.004, 0.004, 0.85, 0, piv);
+        // 4 outer door stiles/rails framing the recessed mirror
+        box(c, doorW, rail, 0.026, dx, doorH / 2 - rail / 2, 0.006, 0.006, 0.85, 0, piv);
+        box(c, doorW, rail * 1.3, 0.026, dx, -doorH / 2 + rail * 0.65, 0.006, 0.006, 0.85, 0, piv);
+        box(c, rail, doorH - rail * 2, 0.026, dx - doorW / 2 + rail / 2, 0, 0.006, 0.006, 0.85, 0, piv);
+        box(c, rail, doorH - rail * 2, 0.026, dx + doorW / 2 - rail / 2, 0, 0.006, 0.006, 0.85, 0, piv);
+        // Glossy mirror pane mounted on the swinging door
+        addMirrorPane(new PlaneGeometry(doorW - rail * 1.9, doorH - rail * 2.2), dx, rail * 0.15, 0.006, piv);
+        // Sculpted brass vertical pull near center meeting edge
+        const hx = dir * (doorW - 0.036);
+        cyl(BRASS, 0.007, 0.007, 0.15, hx, 0, 0.032, 10, 0.28, 0.75, piv);
+        for (const dy of [-0.055, 0.055]) {
+          cyl(BRASS, 0.005, 0.005, 0.018, hx, dy, 0.022, 8, 0.28, 0.75, piv).rotation.x = Math.PI / 2;
+        }
+      }
+      registerWardrobeDoors(item.id, leftPivot, rightPivot);
+      break;
+    }
+    case 'chest_drawers': {
+      // Detailed 4-drawer dresser: tapered legs, overhanging oak top, 4 beveled recessed drawers with dual brass knobs
+      const legH = 0.09;
+      const topH = 0.042;
+      const bodyH = h - legH - topH;
+      taperedLegs(DARK_WOOD, w - 0.02, d - 0.02, legH, 0.024, 0.015, 0.05);
+      box(c, w, bodyH, d - 0.018, 0, legH + bodyH / 2, -0.009, 0.016);
+      box(WOOD, w + 0.03, topH, d + 0.024, 0, h - topH / 2, 0.004, 0.012);
+      const count = 4;
+      const gap = 0.018;
+      const drwH = (bodyH - gap * (count + 1)) / count;
+      for (let i = 0; i < count; i++) {
+        const dy = legH + gap + drwH / 2 + i * (drwH + gap);
+        drawerFront(c, '#f6f4ef', w - 0.07, drwH, 0, dy, d / 2 - 0.006, 'dual', BRASS, count - 1 - i, d * 0.72);
+      }
+      break;
+    }
+    case 'rolling_drawers': {
+      // Under-desk rolling drawer pedestal: swivel casters with housings, 3 beveled drawers with metal pulls, raised top tray rim
+      const wheelH = 0.065;
+      const bodyH = h - wheelH - 0.015;
+      box(c, w, bodyH, d - 0.014, 0, wheelH + bodyH / 2, -0.007, 0.016);
+      // Subtle top organizer lip along back & sides
+      box(c, w, 0.018, 0.02, 0, h - 0.009, -d / 2 + 0.01, 0.005);
+      for (const sx of [-w / 2 + 0.01, w / 2 - 0.01]) {
+        box(c, 0.02, 0.018, d, sx, h - 0.009, 0, 0.005);
+      }
+      const drwSpecs: [number, number][] = [
+        [wheelH + 0.11, 0.17],
+        [wheelH + 0.295, 0.145],
+        [wheelH + 0.455, 0.135],
+      ];
+      drwSpecs.forEach(([dy, dh], idx) => {
+        drawerFront(c, '#f7f9fb', w - 0.055, dh, 0, dy, d / 2 - 0.004, 'bar', METAL, drwSpecs.length - 1 - idx, d * 0.72);
+      });
+      for (const [cx, cz] of [[-w * 0.36, -d * 0.36], [w * 0.36, -d * 0.36], [-w * 0.36, d * 0.36], [w * 0.36, d * 0.36]] as const) {
+        box(METAL, 0.03, 0.03, 0.03, cx, wheelH - 0.015, cz, 0.005, 0.4, 0.6);
+        cyl('#2f343d', 0.026, 0.026, 0.028, cx, 0.026, cz, 12).rotation.z = Math.PI / 2;
+      }
+      break;
+    }
+    case 'cube_shelf': {
+      // 3x3 modular cube shelf: crisp beveled frame, recessed back, 2 woven fabric baskets with cutout handles, books & decor
+      const t = 0.042;
+      const innerW = w - t * 2;
+      const cellW = innerW / 3;
+      const innerH = h - t * 2;
+      const cellH = innerH / 3;
+      // Outer shell (top, bottom, sides, thin recessed back)
+      box(c, w, t, d, 0, t / 2, 0, 0.01);
+      box(c, w, t, d, 0, h - t / 2, 0, 0.01);
+      for (const s of [-1, 1]) box(c, t, h, d, s * (w / 2 - t / 2), h / 2, 0, 0.01);
+      box(CREAM, innerW + 0.01, innerH + 0.01, 0.018, 0, h / 2, -d / 2 + 0.012, 0.004);
+      // Internal grid dividers
+      for (const sx of [-cellW / 2, cellW / 2]) box(WOOD, 0.028, innerH, d - 0.02, sx, h / 2, 0.004, 0.006);
+      for (const sy of [t + cellH, t + cellH * 2]) box(WOOD, innerW, 0.028, d - 0.02, 0, sy, 0.004, 0.006);
+      // 2 woven storage baskets in bottom-left and bottom-right cubes
+      for (const bx of [-cellW, cellW]) {
+        const bw = cellW - 0.05;
+        const bh = cellH - 0.06;
+        box('#c99770', bw, bh, d - 0.06, bx, t + bh / 2 + 0.005, 0.01, 0.016);
+        box(DARK_WOOD, 0.09, 0.024, 0.016, bx, t + bh * 0.68, d / 2 - 0.018, 0.006);
+      }
+      // Bottom-center stacked books
+      shelfBooks(t + 0.004, -cellW * 0.34, 0.01, ['#497766', '#ce6542', '#d9a441', '#5b6e82']);
+      // Middle-left ceramic vase, middle-center small plant, middle-right horizontal book stack
+      cyl('#e59a59', 0.055, 0.042, 0.14, -cellW, t + cellH + 0.084, 0.01, 14);
+      cyl('#ce6542', 0.05, 0.038, 0.08, 0, t + cellH + 0.054, 0.01, 12);
+      const sp = new Mesh(new SphereGeometry(0.062, 10, 8), mat(LEAF, 0.85));
+      sp.position.set(0, t + cellH + 0.125, 0.01);
+      group.add(sp);
+      box('#76a78a', cellW * 0.62, 0.04, 0.18, cellW, t + cellH + 0.034, 0.01, 0.006);
+      box(CREAM, cellW * 0.54, 0.034, 0.16, cellW, t + cellH + 0.072, 0.01, 0.006);
+      // Top-left books, top-right mini framed photo
+      shelfBooks(t + cellH * 2 + 0.014, -cellW - cellW * 0.34, 0.01, ['#9e5463', '#5b6e82', '#d9a441'], true);
+      box(WOOD, 0.16, 0.2, 0.024, cellW, t + cellH * 2 + 0.115, -0.02, 0.005);
+      box(CREAM, 0.12, 0.16, 0.028, cellW, t + cellH * 2 + 0.115, -0.016, 0.003);
+      break;
+    }
+    case 'display_case': {
+      // Museum-cozy glass vitrine: lower shaker storage base, 4 slim corner mullions, full top cornice, clear glass panes & 2 collectible shelves
+      const baseH = h * 0.4;
+      const topH = 0.045;
+      const glassH = h - baseH - topH;
+      const glassY = baseH + glassH / 2;
+      // Lower closed cabinet with twin shaker doors
+      box(c, w, baseH, d - 0.016, 0, baseH / 2, -0.008, 0.016);
+      box(WOOD, w + 0.02, 0.032, d + 0.02, 0, baseH, 0, 0.01);
+      const doorW = (w - 0.1) / 2;
+      shakerDoor(c, CREAM, doorW, baseH - 0.08, -doorW / 2 - 0.01, baseH / 2, d / 2 - 0.006, 'right', BRASS);
+      shakerDoor(c, CREAM, doorW, baseH - 0.08, doorW / 2 + 0.01, baseH / 2, d / 2 - 0.006, 'left', BRASS);
+      // 4 slim corner mullions + full top wooden cornice frame
+      const m = 0.032;
+      for (const [mx, mz] of [[-w / 2 + m / 2, -d / 2 + m / 2], [w / 2 - m / 2, -d / 2 + m / 2], [-w / 2 + m / 2, d / 2 - m / 2], [w / 2 - m / 2, d / 2 - m / 2]] as const) {
+        box(DARK_WOOD, m, glassH, m, mx, glassY, mz, 0.006);
+      }
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.012);
+      // Interior wood shelf + curated collectibles (ceramic vase, crystal cluster, golden trophy/sphere, mini books)
+      const midShelfY = baseH + glassH * 0.48;
+      box(WOOD, w - 0.1, 0.024, d - 0.12, 0, midShelfY, 0, 0.006);
+      // Lower showcase items
+      cyl('#e59a59', 0.055, 0.072, 0.16, -w * 0.26, baseH + 0.096, 0, 16);
+      cyl(CREAM, 0.038, 0.05, 0.11, -w * 0.26 + 0.12, baseH + 0.07, 0.04, 14);
+      const crystal = cyl('#a87bd6', 0.025, 0.05, 0.15, w * 0.22, baseH + 0.09, 0, 6, 0.25, 0.2);
+      crystal.rotation.z = -0.12;
+      // Upper showcase items
+      box(DARK_WOOD, 0.16, 0.025, 0.16, -w * 0.2, midShelfY + 0.024, 0, 0.006);
+      const orb = new Mesh(new SphereGeometry(0.068, 14, 12), mat(BRASS, 0.22, '#000000', 0, 0.78));
+      orb.position.set(-w * 0.2, midShelfY + 0.105, 0);
+      group.add(orb);
+      shelfBooks(midShelfY + 0.012, 0.06, 0, ['#497766', '#ce6542', '#d9a441']);
+      // Clean transparent glass enclosure panes (front, back, left, right)
+      const glassMat = new MeshStandardMaterial({ color: '#d8edf5', roughness: 0.1, metalness: 0.12, transparent: true, opacity: 0.24, depthWrite: false });
+      for (const sz of [-d / 2 + 0.018, d / 2 - 0.018]) {
+        const p = new Mesh(new PlaneGeometry(w - m * 2, glassH - 0.02), glassMat);
+        p.position.set(0, glassY, sz);
+        if (sz < 0) p.rotation.y = Math.PI;
+        group.add(p);
+      }
+      for (const sx of [-w / 2 + 0.018, w / 2 - 0.018]) {
+        const p = new Mesh(new PlaneGeometry(d - m * 2, glassH - 0.02), glassMat);
+        p.position.set(sx, glassY, 0);
+        p.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        group.add(p);
+      }
+      break;
+    }
+    case 'console_table': {
+      // Entryway console table: beveled overhanging top, 2 recessed drawers with brass pulls, tapered legs + lower slatted shelf
+      const topH = 0.04;
+      const apronH = 0.15;
+      const legH = h - topH - apronH;
+      taperedLegs(DARK_WOOD, w - 0.04, d - 0.04, h - topH, 0.022, 0.014, 0.05);
+      // Lower slatted wood shelf at y = 0.18
+      const shelfY = 0.18;
+      for (const sz of [-d / 2 + 0.06, d / 2 - 0.06]) {
+        box(DARK_WOOD, w - 0.12, 0.026, 0.028, 0, shelfY, sz, 0.006);
+      }
+      for (let i = -3; i <= 3; i++) {
+        box(WOOD, 0.08, 0.018, d - 0.14, i * ((w - 0.24) / 6.6), shelfY + 0.008, 0, 0.005);
+      }
+      // Apron case & overhanging top
+      box(c, w - 0.04, apronH, d - 0.04, 0, legH + apronH / 2, -0.005, 0.012);
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.012);
+      // Twin recessed drawers with brass bar pulls
+      const drwW = (w - 0.14) / 2;
+      drawerFront(c, CREAM, drwW, apronH - 0.036, -drwW / 2 - 0.018, legH + apronH / 2, d / 2 - 0.018, 'bar', BRASS);
+      drawerFront(c, CREAM, drwW, apronH - 0.036, drwW / 2 + 0.018, legH + apronH / 2, d / 2 - 0.018, 'bar', BRASS);
+      break;
+    }
+    case 'tv_stand': {
+      // Mid-century media console: splayed legs, hollow center open media cubby with shelf & console, twin slatted side doors with brass knobs
+      const legH = 0.14;
+      const topH = 0.036;
+      const bodyH = h - legH - topH;
+      const bodyY = legH + bodyH / 2;
+      const bayW = (w - 0.1) / 3;
+      taperedLegs(DARK_WOOD, w - 0.08, d - 0.06, legH, 0.022, 0.014, 0.07);
+      // Bottom deck & overhanging beveled top
+      box(c, w, 0.032, d, 0, legH + 0.016, 0, 0.01);
+      box(c, w + 0.015, topH, d + 0.012, 0, h - topH / 2, 0, 0.012);
+      // Left & right closed cabinet bays with shaker doors
+      for (const dir of [-1, 1] as const) {
+        const bx = dir * (bayW + 0.015);
+        box(c, bayW, bodyH, d - 0.016, bx, bodyY, -0.008, 0.012);
+        shakerDoor(c, CREAM, bayW - 0.035, bodyH - 0.05, bx, bodyY, d / 2 - 0.006, dir < 0 ? 'right' : 'left', BRASS);
+      }
+      // Hollow center media cubby (thin back + horizontal divider shelf + sleek streaming box & books)
+      box(DARK_WOOD, bayW + 0.04, bodyH - 0.02, 0.02, 0, bodyY, -d / 2 + 0.014, 0.004);
+      box(WOOD, bayW + 0.02, 0.024, d - 0.04, 0, bodyY, 0, 0.006);
+      box('#2f343d', bayW * 0.62, 0.042, d * 0.56, 0, bodyY + 0.033, 0.02, 0.008);
+      box('#76e0a8', 0.035, 0.01, 0.01, bayW * 0.18, bodyY + 0.033, d * 0.28 + 0.02, 0.002);
+      box('#ce6542', bayW * 0.48, 0.032, d * 0.48, -0.04, legH + 0.048, 0.02, 0.006);
+      box(CREAM, bayW * 0.42, 0.028, d * 0.44, -0.03, legH + 0.078, 0.02, 0.006);
+      break;
+    }
+    case 'metal_nightstand': {
+      // Industrial-cozy metal frame nightstand: crisp welded frame, lower wood shelf with books, upper recessed drawer with brass pull
+      const f = 0.026;
+      for (const sx of [-w / 2 + f / 2, w / 2 - f / 2]) {
+        box(METAL, f, h - 0.02, f, sx, (h - 0.02) / 2, -d / 2 + f / 2, 0.005, 0.4, 0.65);
+        box(METAL, f, h - 0.02, f, sx, (h - 0.02) / 2, d / 2 - f / 2, 0.005, 0.4, 0.65);
+        box(METAL, f, f, d, sx, 0.09, 0, 0.005, 0.4, 0.65);
+      }
+      box(METAL, w, f, f, 0, 0.09, -d / 2 + f / 2, 0.005, 0.4, 0.65);
+      // Lower wood shelf + stacked books
+      box(WOOD, w - f * 2, 0.026, d - f * 1.4, 0, 0.105, 0, 0.006);
+      box('#5b6e82', w * 0.56, 0.034, d * 0.55, 0, 0.135, 0.01, 0.006);
+      box(CREAM, w * 0.48, 0.028, d * 0.5, 0.01, 0.166, 0.01, 0.006);
+      // Upper wood cabinet box + overhanging top + recessed drawer front
+      box(c, w - f * 1.6, 0.21, d - f * 1.2, 0, h - 0.125, -0.005, 0.012);
+      box(WOOD, w + 0.01, 0.028, d + 0.01, 0, h - 0.014, 0, 0.008);
+      drawerFront(c, CREAM, w - 0.09, 0.15, 0, h - 0.125, d / 2 - 0.014, 'bar', BRASS, 0, d * 0.68);
+      break;
+    }
+    case 'clothing_rack': {
+      // Detailed boutique clothing rack: A-frame metal uprights, lower wood shoe shelf with shoebox & shoes, 4 hanging garments on hangers
       for (const sx of [-w / 2 + 0.04, w / 2 - 0.04]) {
-        cyl(c, 0.018, 0.018, h, sx, h / 2, 0, 10);
-        box(c, 0.036, 0.03, d, sx, 0.015, 0, 0.008);
+        cyl(c, 0.016, 0.018, h - 0.02, sx, h / 2, 0, 10, 0.4, 0.65);
+        box(c, 0.034, 0.028, d, sx, 0.014, 0, 0.008, 0.4, 0.65);
+        // Angled base gussets
+        const g1 = cyl(c, 0.01, 0.01, 0.24, sx, 0.11, d * 0.26, 8, 0.4, 0.65);
+        g1.rotation.x = 0.72;
+        const g2 = cyl(c, 0.01, 0.01, 0.24, sx, 0.11, -d * 0.26, 8, 0.4, 0.65);
+        g2.rotation.x = -0.72;
       }
-      cyl(c, 0.018, 0.018, w - 0.04, 0, h - 0.02, 0, 10).rotation.z = Math.PI / 2;
-      box(c, w - 0.06, 0.028, 0.03, 0, 0.06, 0, 0.008);
+      // Top hanging rail with end-cap finials
+      cyl(BRASS, 0.016, 0.016, w + 0.04, 0, h - 0.025, 0, 12, 0.3, 0.75).rotation.z = Math.PI / 2;
+      // Lower wooden slatted shoe shelf + storage box
+      box(WOOD, w - 0.06, 0.03, d * 0.68, 0, 0.14, 0, 0.008);
+      box(CREAM, 0.3, 0.14, 0.24, -w * 0.24, 0.225, 0, 0.012);
+      box(DARK_WOOD, 0.31, 0.028, 0.25, -w * 0.24, 0.3, 0, 0.008);
+      // Dynamic hanging garments on hangers: reflects item.hungClothes ('wet' | 'dry') when present, or 2 cozy starter garments!
+      const palette = ['#497766', '#e59a59', '#9e5463', '#f3e5cc', '#6c8eb5', '#c88c4b'];
+      const hungList: ('wet' | 'dry')[] = item.hungClothes !== undefined ? item.hungClothes : ['dry', 'dry'];
+      const count = Math.min(6, hungList.length);
+      for (let i = 0; i < count; i++) {
+        const state = hungList[i];
+        const gx = count === 1 ? 0 : -0.34 + (i / Math.max(1, count - 1)) * 0.68;
+        const gcol = state === 'wet' ? '#5c93b0' : palette[i % palette.length];
+        const glen = 0.54 + (i % 3) * 0.08;
+        // Hanger hook + wooden hanger shoulders
+        cyl(BRASS, 0.006, 0.006, 0.07, gx, h - 0.06, 0, 6, 0.3, 0.75);
+        box(WOOD, 0.016, 0.018, 0.28, gx, h - 0.105, 0, 0.005);
+        // Draped garment torso (damp wet laundry has a glossy cool sheen + water droplets!)
+        box(gcol, 0.055, glen, 0.32, gx, h - 0.12 - glen / 2, 0, 0.022, state === 'wet' ? 0.3 : 0.88);
+        if (state === 'wet') {
+          for (const dz of [-0.08, 0.07]) {
+            const drop = new Mesh(
+              new SphereGeometry(0.011, 8, 8),
+              mat('#b9e8ff', 0.12, '#78ccf5', 0.2),
+            );
+            drop.position.set(gx, h - 0.12 - glen - 0.015, dz);
+            group.add(drop);
+          }
+        }
+      }
       break;
+    }
     // ── Rugs ────────────────────────────────────────────────────────────
     case 'heart_rug':
       cyl(c, w * 0.28, w * 0.28, 0.024, -w * 0.19, 0.012, -d * 0.14, 18);
@@ -1410,13 +2332,55 @@ export function buildFurnitureMesh(
       box(METAL, 0.24, 0.022, d * 0.8, 0, 0.011, 0, 0.008);
       break;
     // ── Fireplace ───────────────────────────────────────────────────────
-    case 'hearth_fireplace':
-      box(c, w, 1.08, d, 0, 0.54, 0, 0.025);
-      box(WOOD, w + 0.06, 0.08, d + 0.06, 0, 1.08, 0, 0.018);
-      box(c, w * 0.52, h - 1.12, d * 0.72, 0, 1.12 + (h - 1.12) / 2, -0.04, 0.02);
-      box('#2c282a', w * 0.56, 0.62, 0.14, 0, 0.36, d / 2 - 0.05, 0.02);
-      box('#e57c3b', w * 0.34, 0.24, 0.08, 0, 0.22, d / 2 - 0.02, 0.03);
+    case 'hearth_fireplace': {
+      // True recessed hearth fireplace: raised stone hearth slab, left/right masonry piers, lintel, dark firebox cavity,
+      // molded wood mantel with corbels, tapered chimney breast, iron grate, stacked logs & warm glowing flames
+      const slabH = 0.09;
+      const mantelY = 1.08;
+      const boxW = w * 0.52;
+      const boxH = 0.62;
+      const pierW = (w - boxW) / 2;
+      // Raised hearth slab
+      box('#7a7d85', w + 0.12, slabH, d + 0.14, 0, slabH / 2, 0.04, 0.016);
+      // Left & right firebox piers + back wall + upper lintel (creates a genuine hollow firebox!)
+      for (const s of [-1, 1]) {
+        box(c, pierW, mantelY - slabH, d, s * (w / 2 - pierW / 2), slabH + (mantelY - slabH) / 2, 0, 0.018);
+      }
+      box(c, w, mantelY - slabH - boxH, d, 0, slabH + boxH + (mantelY - slabH - boxH) / 2, 0, 0.018);
+      box('#2c282b', boxW + 0.04, boxH + 0.04, 0.08, 0, slabH + boxH / 2, -d / 2 + 0.05, 0.01);
+      // Dark iron fireback surround trim
+      box('#2c282b', boxW + 0.06, 0.04, 0.04, 0, slabH + boxH, d / 2 - 0.02, 0.008);
+      for (const s of [-1, 1]) {
+        box('#2c282b', 0.04, boxH, 0.04, s * (boxW / 2 + 0.01), slabH + boxH / 2, d / 2 - 0.02, 0.008);
+      }
+      // Molded wooden mantel shelf with carved corbels
+      box(WOOD, w + 0.1, 0.075, d + 0.1, 0, mantelY + 0.035, 0.025, 0.016);
+      for (const s of [-1, 1]) {
+        box(DARK_WOOD, 0.075, 0.12, 0.08, s * (w * 0.36), mantelY - 0.05, d / 2 + 0.015, 0.012);
+      }
+      // Upper chimney breast with crown collar
+      const chimH = h - (mantelY + 0.07);
+      box(c, w * 0.56, chimH, d * 0.72, 0, mantelY + 0.07 + chimH / 2, -0.05, 0.02);
+      box(WOOD, w * 0.6, 0.045, d * 0.76, 0, h - 0.022, -0.05, 0.01);
+      // Iron fire grate + stacked firewood logs + layered glowing flames inside the hollow firebox
+      box('#2b2d34', boxW * 0.72, 0.022, d * 0.44, 0, slabH + 0.045, 0.02, 0.005, 0.4, 0.7);
+      for (const [lx, ly, lz, rz] of [[-0.08, slabH + 0.085, 0.02, 0.12], [0.08, slabH + 0.085, 0.03, -0.14], [0, slabH + 0.135, 0.01, 0.05]] as const) {
+        const log = cyl(DARK_WOOD, 0.036, 0.04, 0.24, lx, ly, lz, 10);
+        log.rotation.z = Math.PI / 2 + rz;
+      }
+      const emberMat = new MeshStandardMaterial({ color: '#ff9638', emissive: '#ff641a', emissiveIntensity: 1.15, roughness: 0.4 });
+      const coreMat = new MeshStandardMaterial({ color: '#ffe07d', emissive: '#ffbe3d', emissiveIntensity: 1.3, roughness: 0.3 });
+      for (const [fx, fy, fr, fh, fm] of [
+        [-0.07, slabH + 0.21, 0.055, 0.17, emberMat],
+        [0.06, slabH + 0.2, 0.05, 0.15, emberMat],
+        [0, slabH + 0.24, 0.062, 0.21, coreMat],
+      ] as const) {
+        const fl = new Mesh(new CylinderGeometry(0.008, fr, fh, 7), fm);
+        fl.position.set(fx, fy, 0.03);
+        group.add(fl);
+      }
       break;
+    }
     case 'modern_fireplace':
       box(c, w, 0.24, d, 0, 0.12, 0, 0.02);
       box(c, w, 0.24, d, 0, 0.84, 0, 0.02);
@@ -1559,119 +2523,619 @@ export function buildFurnitureMesh(
       break;
     }
     // ── Kitchen Appliances ──────────────────────────────────────────────
-    case 'stand_mixer':
-      box(c, w, 0.05, d, 0, 0.025, 0, 0.018);
-      box(c, 0.1, 0.28, 0.12, -w * 0.28, 0.18, 0, 0.025);
-      box(c, w * 0.82, 0.1, 0.14, 0.02, 0.31, 0, 0.03);
-      cyl(METAL, 0.085, 0.065, 0.13, 0.06, 0.12, 0, 16);
+    case 'stand_mixer': {
+      // Retro tilt-head stand mixer: contoured base, chrome trim band, speed lever, stainless mixing bowl, creamy batter & planetary whisk
+      box(c, w, 0.044, d * 0.9, 0, 0.022, 0, 0.018, 0.32, 0.1);
+      // Curved pedestal neck & motor head
+      const headGroup = new Group();
+      group.add(headGroup);
+      box(c, 0.09, 0.24, 0.11, -w * 0.28, 0.15, 0, 0.025, 0.32, 0.1, headGroup);
+      box(c, w * 0.82, 0.105, 0.135, 0.01, 0.295, 0, 0.035, 0.3, 0.12, headGroup);
+      // Brushed chrome trim band + front attachment hub + side speed lever
+      box('#cfd6de', w * 0.83, 0.016, 0.14, 0.01, 0.295, 0, 0.006, 0.18, 0.88, headGroup);
+      cyl('#cfd6de', 0.022, 0.022, 0.016, w * 0.42, 0.3, 0, 14, 0.18, 0.88, headGroup).rotation.z = Math.PI / 2;
+      cyl('#2e333c', 0.011, 0.011, 0.035, -0.04, 0.295, 0.075, 10, 0.4, 0.3, headGroup).rotation.x = Math.PI / 2;
+      // Stainless steel mixing bowl with rim & side handle + creamy batter
+      cyl('#cfd6de', 0.092, 0.068, 0.135, 0.06, 0.112, 0, 20, 0.2, 0.86);
+      cyl('#cfd6de', 0.097, 0.092, 0.012, 0.06, 0.182, 0, 20, 0.2, 0.86);
+      box('#cfd6de', 0.028, 0.06, 0.016, 0.16, 0.12, 0, 0.006, 0.2, 0.86);
+      cyl('#f7e8c6', 0.08, 0.08, 0.016, 0.06, 0.145, 0, 18, 0.55);
+      // Planetary spinning stainless whisk dipping into the bowl
+      const whiskPivot = new Group();
+      whiskPivot.position.set(0.06, 0.245, 0);
+      group.add(whiskPivot);
+      cyl('#cfd6de', 0.008, 0.008, 0.1, 0.016, -0.05, 0, 8, 0.2, 0.86, whiskPivot);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const wire = cyl('#cfd6de', 0.0035, 0.0035, 0.075, 0.016 + Math.cos(a) * 0.018, -0.095, Math.sin(a) * 0.018, 6, 0.2, 0.86, whiskPivot);
+        wire.rotation.z = Math.cos(a) * 0.25;
+        wire.rotation.x = -Math.sin(a) * 0.25;
+      }
+      registerAppliance(item.id, 'stand_mixer', { whiskPivot, jiggleTarget: headGroup });
       break;
-    case 'bbq_grill':
-      box(c, w * 0.72, 0.34, d * 0.8, -0.06, 0.72, 0, 0.04);
-      box(WOOD, 0.24, 0.03, d * 0.65, w * 0.36, 0.66, 0, 0.01);
-      for (const [lx, lz] of [[-w * 0.32, -d * 0.28], [w * 0.18, -d * 0.28], [-w * 0.32, d * 0.28], [w * 0.18, d * 0.28]] as const) {
-        cyl(METAL, 0.02, 0.02, 0.58, lx, 0.29, lz, 10);
+    }
+    case 'bbq_grill': {
+      // Detailed backyard grill: cart frame with wheels, slatted wood prep shelf, charcoal firebox, cooking grate with sizzling patties, glowing embers & smoke
+      box('#2e333c', w * 0.68, 0.22, d * 0.78, -0.06, 0.64, 0, 0.025, 0.55, 0.35);
+      // Open-back hood/dome lid with chrome handle & temperature dial
+      box(c, w * 0.68, 0.24, d * 0.22, -0.06, 0.86, -d * 0.28, 0.03, 0.35, 0.2);
+      cyl('#cfd6de', 0.024, 0.024, 0.014, -0.06, 0.88, -d * 0.16, 12, 0.2, 0.85).rotation.x = Math.PI / 2;
+      // Glowing charcoal ember bed + metal grate bars + sizzling patties
+      const emberMat = new MeshStandardMaterial({ color: '#45281c', emissive: '#ff5a1a', emissiveIntensity: 0.02, roughness: 0.8 });
+      const embers = new Mesh(new BoxGeometry(w * 0.58, 0.03, d * 0.64), emberMat);
+      embers.position.set(-0.06, 0.73, 0.02);
+      group.add(embers);
+      // Grill grates with mixed Filipino BBQ skewers (pork BBQ, red hotdog, isaw) & sizzling burger
+      for (let i = -3; i <= 3; i++) {
+        box('#cfd6de', 0.012, 0.01, d * 0.66, -0.06 + i * 0.075, 0.755, 0.02, 0.002, 0.3, 0.75);
+      }
+      // Bamboo skewers across the grates: pork BBQ, red hotdog, and isaw
+      for (const [sx, col] of [[-0.2, '#8c3d1e'], [-0.08, '#c9382b'], [0.04, '#a85a2e']] as const) {
+        cyl('#e3c794', 0.004, 0.004, d * 0.62, sx, 0.768, 0.02, 6).rotation.x = Math.PI / 2;
+        for (const sz of [-0.08, 0, 0.08]) {
+          box(col, 0.036, 0.022, 0.044, sx, 0.772, sz, 0.008, 0.45);
+        }
+      }
+      cyl('#6e3a24', 0.048, 0.048, 0.02, 0.14, 0.768, 0.02, 12, 0.75);
+      // Slatted wood side prep table + lower rack + legs & wheels
+      box(WOOD, 0.26, 0.028, d * 0.7, w * 0.37, 0.69, 0, 0.01);
+      box('#3a404a', w * 0.62, 0.022, d * 0.64, -0.06, 0.22, 0, 0.008, 0.45, 0.5);
+      for (const [lx, lz] of [[-w * 0.34, -d * 0.3], [w * 0.22, -d * 0.3], [-w * 0.34, d * 0.3], [w * 0.22, d * 0.3]] as const) {
+        cyl('#3a404a', 0.018, 0.018, 0.56, lx, 0.28, lz, 10, 0.4, 0.6);
+      }
+      for (const sz of [-d * 0.3, d * 0.3]) {
+        cyl('#22252e', 0.055, 0.055, 0.028, -w * 0.34, 0.055, sz, 14).rotation.x = Math.PI / 2;
+      }
+      const steamPuffs: { mesh: Mesh; mat: MeshStandardMaterial; baseX: number; baseY: number; baseZ: number; phase: number }[] = [];
+      for (let i = 0; i < 5; i++) {
+        const sm = new MeshStandardMaterial({ color: '#e6e8ec', roughness: 0.95, transparent: true, opacity: 0.26, depthWrite: false });
+        const puff = new Mesh(new SphereGeometry(0.055, 10, 8), sm);
+        const bx = -0.18 + (i / 4) * 0.26;
+        puff.position.set(bx, 0.82, 0.02);
+        puff.visible = false;
+        group.add(puff);
+        steamPuffs.push({ mesh: puff, mat: sm, baseX: bx, baseY: 0.82, baseZ: 0.02, phase: i / 5 });
+      }
+      registerAppliance(item.id, 'bbq_grill', { coilMats: [emberMat], steamPuffs });
+      break;
+    }
+    case 'blender': {
+      // Detailed countertop blender: tapered motor base, chrome collar, speed button panel + LED, transparent glass pitcher with handle, spinning blades & berry smoothie vortex
+      cyl(c, 0.074, 0.092, 0.125, 0, 0.062, 0, 18, 0.35, 0.1);
+      cyl('#cfd6de', 0.076, 0.078, 0.018, 0, 0.132, 0, 18, 0.2, 0.85);
+      // Control panel bezel + 3 tactile buttons + glowing LED
+      box('#2e333c', 0.088, 0.044, 0.018, 0, 0.064, 0.08, 0.006, 0.45);
+      for (const bx of [-0.024, 0, 0.024]) {
+        cyl('#eef1f5', 0.008, 0.008, 0.012, bx, 0.058, 0.09, 10, 0.3).rotation.x = Math.PI / 2;
+      }
+      const ledMat = new MeshStandardMaterial({ color: '#555d68', emissive: '#68f09c', emissiveIntensity: 0.08, roughness: 0.3 });
+      const led = new Mesh(new SphereGeometry(0.007, 8, 8), ledMat);
+      led.position.set(0, 0.076, 0.09);
+      group.add(led);
+      // Pitcher group (gently vibrates when blending!)
+      const pitcherGroup = new Group();
+      group.add(pitcherGroup);
+      const glassMat = new MeshStandardMaterial({ color: '#e6f4fa', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false });
+      const jar = new Mesh(new CylinderGeometry(0.076, 0.058, 0.205, 18), glassMat);
+      jar.position.set(0, 0.24, 0);
+      pitcherGroup.add(jar);
+      // Molded glass handle & sealed dark lid with center cap
+      box('#d8eef5', 0.02, 0.13, 0.024, 0.086, 0.24, 0, 0.008, 0.2, 0.1, pitcherGroup);
+      box('#d8eef5', 0.032, 0.018, 0.022, 0.072, 0.295, 0, 0.006, 0.2, 0.1, pitcherGroup);
+      box('#d8eef5', 0.032, 0.018, 0.022, 0.072, 0.185, 0, 0.006, 0.2, 0.1, pitcherGroup);
+      cyl('#2e333c', 0.08, 0.078, 0.024, 0, 0.352, 0, 18, 0.5, 0, pitcherGroup);
+      cyl('#484f5c', 0.028, 0.03, 0.018, 0, 0.37, 0, 14, 0.4, 0, pitcherGroup);
+      // Spinning stainless steel blades at bottom of jar
+      const blades = new Group();
+      blades.position.set(0, 0.158, 0);
+      pitcherGroup.add(blades);
+      box('#cfd6de', 0.082, 0.006, 0.014, 0, 0, 0, 0.002, 0.18, 0.88, blades);
+      box('#cfd6de', 0.014, 0.006, 0.082, 0, 0.004, 0, 0.002, 0.18, 0.88, blades);
+      // Colorful berry smoothie liquid inside pitcher
+      const vortex = new Mesh(
+        new CylinderGeometry(0.064, 0.052, 0.125, 16),
+        new MeshStandardMaterial({ color: '#d96c8e', roughness: 0.35 }),
+      );
+      vortex.position.set(0, 0.215, 0);
+      pitcherGroup.add(vortex);
+      registerAppliance(item.id, 'blender', { ledMat, blades, vortex, jiggleTarget: pitcherGroup });
+      break;
+    }
+    case 'coffee_maker': {
+      // Detailed drip coffee maker: warming plate with chrome trim, transparent glass carafe with handle/lid & rising dark roast coffee, brew head, drip stream & steam
+      box(c, w, 0.044, d, 0, 0.022, 0, 0.014, 0.38, 0.08);
+      cyl('#2e333c', 0.078, 0.08, 0.012, 0, 0.048, d * 0.14, 18, 0.4, 0.5);
+      // Rear water reservoir column + translucent water level sight-glass
+      box(c, w, h - 0.044, d * 0.42, 0, h / 2 + 0.02, -d * 0.28, 0.018, 0.38, 0.08);
+      box('#cde8f5', 0.022, h * 0.56, 0.012, w / 2 + 0.002, h * 0.52, -d * 0.28, 0.004, 0.15, 0.1);
+      // Brew head canopy overhanging carafe + power LED & switch
+      box(c, w, 0.095, d * 0.88, 0, h - 0.048, -d * 0.04, 0.018, 0.38, 0.08);
+      box('#cfd6de', w - 0.03, 0.018, 0.014, 0, h - 0.048, d * 0.405, 0.004, 0.2, 0.85);
+      cyl('#2e333c', 0.032, 0.026, 0.022, 0, h - 0.105, d * 0.14, 14, 0.5);
+      const ledMat = new MeshStandardMaterial({ color: '#555d68', emissive: '#ffaa3d', emissiveIntensity: 0.08, roughness: 0.3 });
+      const led = new Mesh(new SphereGeometry(0.008, 8, 8), ledMat);
+      led.position.set(w * 0.34, 0.026, d / 2 + 0.004);
+      group.add(led);
+      // Transparent glass carafe with dark plastic lid & C-handle inside a movable carafeGroup (tilts to pour!)
+      const carafeZ = d * 0.14;
+      const carafeGroup = new Group();
+      group.add(carafeGroup);
+      const carafeMat = new MeshStandardMaterial({ color: '#e6f3f8', roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.35, depthWrite: false });
+      const carafe = new Mesh(new CylinderGeometry(0.064, 0.072, 0.145, 18), carafeMat);
+      carafe.position.set(0, 0.125, carafeZ);
+      carafeGroup.add(carafe);
+      cyl('#2e333c', 0.068, 0.066, 0.02, 0, 0.205, carafeZ, 18, 0.5, 0, carafeGroup);
+      box('#2e333c', 0.018, 0.105, 0.02, 0.082, 0.135, carafeZ, 0.006, 0.5, 0, carafeGroup);
+      box('#2e333c', 0.028, 0.016, 0.018, 0.068, 0.18, carafeZ, 0.004, 0.5, 0, carafeGroup);
+      box('#2e333c', 0.028, 0.016, 0.018, 0.068, 0.09, carafeZ, 0.004, 0.5, 0, carafeGroup);
+      // Dark-roast coffee liquid inside carafe (rises as it brews!)
+      const coffeeLiquid = new Mesh(
+        new CylinderGeometry(0.061, 0.066, 0.082, 16),
+        new MeshStandardMaterial({ color: '#3b2114', roughness: 0.18 }),
+      );
+      coffeeLiquid.position.set(0, 0.092, carafeZ);
+      carafeGroup.add(coffeeLiquid);
+      // Waiting ceramic mug + animated pour stream (appears when pouring brewed coffee into a cup!)
+      const pourCupGroup = new Group();
+      pourCupGroup.position.set(0, 0, d / 2 + 0.075);
+      pourCupGroup.visible = false;
+      group.add(pourCupGroup);
+      cyl('#f7eedc', 0.044, 0.036, 0.09, 0, 0.045, 0, 16, 0.35, 0, pourCupGroup);
+      box('#f7eedc', 0.016, 0.048, 0.014, 0.048, 0.048, 0, 0.005, 0.35, 0, pourCupGroup);
+      const pourCupLiquid = new Mesh(
+        new CylinderGeometry(0.037, 0.033, 0.065, 14),
+        new MeshStandardMaterial({ color: '#3b2114', roughness: 0.18 }),
+      );
+      pourCupLiquid.position.set(0, 0.045, 0);
+      pourCupGroup.add(pourCupLiquid);
+      const pourStream = new Mesh(
+        new CylinderGeometry(0.006, 0.008, 0.135, 8),
+        new MeshStandardMaterial({ color: '#4d2816', roughness: 0.18, transparent: true, opacity: 0.9 }),
+      );
+      pourStream.position.set(0, 0.145, d / 2 + 0.075);
+      pourStream.visible = false;
+      group.add(pourStream);
+      // Animated trickling brew stream + aromatic steam puffs
+      const coffeeStream = new Mesh(
+        new CylinderGeometry(0.005, 0.006, 0.095, 8),
+        new MeshStandardMaterial({ color: '#4d2816', roughness: 0.2, transparent: true, opacity: 0.88 }),
+      );
+      coffeeStream.position.set(0, 0.225, carafeZ);
+      coffeeStream.visible = false;
+      group.add(coffeeStream);
+      const steamPuffs: { mesh: Mesh; mat: MeshStandardMaterial; baseX: number; baseY: number; baseZ: number; phase: number }[] = [];
+      for (let i = 0; i < 4; i++) {
+        const sm = new MeshStandardMaterial({ color: '#fff8ef', roughness: 0.95, transparent: true, opacity: 0.24, depthWrite: false });
+        const puff = new Mesh(new SphereGeometry(0.024, 8, 8), sm);
+        puff.position.set(0, 0.21, carafeZ);
+        puff.visible = false;
+        group.add(puff);
+        steamPuffs.push({ mesh: puff, mat: sm, baseX: 0, baseY: 0.21, baseZ: carafeZ, phase: i / 4 });
+      }
+      registerAppliance(item.id, 'coffee_maker', {
+        ledMat, coffeeStream, coffeeLiquid, carafeGroup, pourCupGroup, pourCupLiquid, pourStream, steamPuffs,
+      });
+      break;
+    }
+    case 'retro_fridge': {
+      // Vintage rounded fridge: retro chrome feet, distinct bulbous freezer & fridge doors, curved chrome handles & vintage badge
+      const footH = 0.06;
+      const bodyH = h - footH;
+      const splitY = h * 0.64;
+      for (const [fx, fz] of [[-w * 0.34, -d * 0.32], [w * 0.34, -d * 0.32], [-w * 0.34, d * 0.32], [w * 0.34, d * 0.32]] as const) {
+        cyl('#cfd6de', 0.028, 0.02, footH, fx, footH / 2, fz, 12, 0.22, 0.82);
+      }
+      box(c, w, bodyH, d - 0.06, 0, footH + bodyH / 2, -0.03, 0.065, 0.28, 0.08);
+      const lowH = splitY - footH - 0.015;
+      const upH = h - splitY - 0.02;
+      box(c, w - 0.02, lowH, 0.065, 0, footH + lowH / 2 + 0.005, d / 2 - 0.03, 0.03, 0.24, 0.1);
+      box(c, w - 0.02, upH, 0.065, 0, splitY + upH / 2 + 0.01, d / 2 - 0.03, 0.03, 0.24, 0.1);
+      // Vintage chrome logo badge on upper door
+      box('#cfd6de', 0.18, 0.026, 0.016, 0, h - 0.18, d / 2 + 0.004, 0.008, 0.18, 0.88);
+      // Horizontal chrome retro handles on the left side
+      for (const hy of [splitY + upH * 0.34, splitY - 0.18]) {
+        cyl('#cfd6de', 0.012, 0.012, 0.18, -w * 0.24, hy, d / 2 + 0.032, 12, 0.18, 0.88).rotation.z = Math.PI / 2;
+        for (const sx of [-0.07, 0.07]) {
+          cyl('#cfd6de', 0.009, 0.009, 0.028, -w * 0.24 + sx, hy, d / 2 + 0.014, 8, 0.18, 0.88).rotation.x = Math.PI / 2;
+        }
       }
       break;
-    case 'blender':
-      cyl(c, 0.08, 0.09, 0.13, 0, 0.065, 0, 14);
-      cyl('#d8edf5', 0.075, 0.06, 0.21, 0, 0.235, 0, 14);
-      cyl('#343942', 0.08, 0.08, 0.03, 0, 0.355, 0, 14);
-      break;
-    case 'coffee_maker':
-      box(c, w, 0.05, d, 0, 0.025, 0, 0.015);
-      box(c, w, h - 0.05, d * 0.45, 0, h / 2 + 0.02, -d * 0.26, 0.02);
-      box(c, w, 0.1, d * 0.9, 0, h - 0.05, 0, 0.02);
-      cyl('#d8edf5', 0.075, 0.07, 0.15, 0, 0.125, d * 0.14, 14);
-      break;
-    case 'retro_fridge':
-      box(c, w, h, d, 0, h / 2, 0, 0.07);
-      box('#5a8f5a', w - 0.04, 0.015, 0.02, 0, h * 0.62, d / 2, 0.005);
-      box(METAL, 0.14, 0.028, 0.035, -w * 0.2, h * 0.72, d / 2 + 0.015, 0.01);
-      box(METAL, 0.14, 0.028, 0.035, -w * 0.2, h * 0.48, d / 2 + 0.015, 0.01);
-      break;
+    }
     case 'range_hood':
       box(c, w * 0.36, h * 0.68, d * 0.48, 0, h * 0.16, -d * 0.2, 0.015);
       box(c, w, 0.14, d, 0, -h * 0.26, 0, 0.02);
       break;
-    case 'microwave':
-      box(c, w, h, d, 0, h / 2, 0, 0.02);
-      box('#d8edf5', w * 0.56, h * 0.62, 0.02, -w * 0.12, h * 0.5, d / 2, 0.01);
-      cyl('#eef1f5', 0.022, 0.022, 0.02, w * 0.34, h * 0.62, d / 2 + 0.005, 10).rotation.x = Math.PI / 2;
-      cyl('#eef1f5', 0.022, 0.022, 0.02, w * 0.34, h * 0.38, d / 2 + 0.005, 10).rotation.x = Math.PI / 2;
-      break;
-    case 'oven_stove':
-      box(c, w, h, d, 0, h / 2, 0, 0.025);
-      box('#3a3f4d', w - 0.06, 0.025, d - 0.06, 0, h + 0.005, 0, 0.01);
-      for (const [bx, bz] of [[-0.17, -0.14], [0.17, -0.14], [-0.17, 0.14], [0.17, 0.14]] as const) {
-        cyl('#22252e', 0.09, 0.09, 0.02, bx, h + 0.015, bz, 14);
+    case 'microwave': {
+      // Detailed countertop microwave: rubber feet, hollow lit interior with spinning glass turntable + bowl, framed transparent glass door, chrome handle, digital display & dials
+      const footH = 0.016;
+      for (const [fx, fz] of [[-w * 0.4, -d * 0.36], [w * 0.4, -d * 0.36], [-w * 0.4, d * 0.36], [w * 0.4, d * 0.36]] as const) {
+        cyl('#242830', 0.018, 0.02, footH, fx, footH / 2, fz, 10);
       }
-      box('#d8edf5', w * 0.72, h * 0.44, 0.025, 0, h * 0.42, d / 2, 0.012);
-      box(METAL, w * 0.66, 0.028, 0.035, 0, h * 0.7, d / 2 + 0.015, 0.008);
+      const bodyH = h - footH;
+      const bodyY = footH + bodyH / 2;
+      const winW = w * 0.58;
+      const winH = bodyH * 0.72;
+      const winX = -w * 0.13;
+      // Outer shell built around a genuine recessed oven cavity on the left
+      box(c, w, bodyH, d * 0.32, 0, bodyY, -d * 0.34, 0.016, 0.42, 0.12);
+      box(c, w * 0.28, bodyH, d, w * 0.36, bodyY, 0, 0.016, 0.42, 0.12);
+      box(c, w * 0.74, bodyH * 0.15, d, -w * 0.13, footH + bodyH * 0.075, 0, 0.012, 0.42, 0.12);
+      box(c, w * 0.74, bodyH * 0.15, d, -w * 0.13, h - bodyH * 0.075, 0, 0.012, 0.42, 0.12);
+      box(c, 0.036, bodyH, d, -w / 2 + 0.018, bodyY, 0, 0.012, 0.42, 0.12);
+      // Warm-lit interior back wall
+      const interiorGlow = new MeshStandardMaterial({ color: '#e8e4da', emissive: '#ffcf78', emissiveIntensity: 0.04, roughness: 0.7 });
+      const cavityBack = new Mesh(new PlaneGeometry(winW, winH), interiorGlow);
+      cavityBack.position.set(winX, bodyY, -d * 0.16);
+      group.add(cavityBack);
+      // Spinning turntable plate + ceramic soup bowl inside cavity
+      const turntable = new Group();
+      turntable.position.set(winX, footH + bodyH * 0.17, 0.01);
+      group.add(turntable);
+      cyl('#d8edf5', 0.09, 0.085, 0.01, 0, 0, 0, 18, 0.15, 0.1, turntable);
+      cyl('#e59a59', 0.052, 0.038, 0.048, 0.012, 0.028, 0, 14, 0.45, 0, turntable);
+      // Framed dark bezel + transparent window glass + chrome door handle
+      box('#2a2e38', winW + 0.03, 0.022, 0.022, winX, bodyY + winH / 2 + 0.005, d / 2 - 0.006, 0.005);
+      box('#2a2e38', winW + 0.03, 0.022, 0.022, winX, bodyY - winH / 2 - 0.005, d / 2 - 0.006, 0.005);
+      box('#2a2e38', 0.022, winH, 0.022, winX - winW / 2 - 0.006, bodyY, d / 2 - 0.006, 0.005);
+      box('#2a2e38', 0.022, winH, 0.022, winX + winW / 2 + 0.006, bodyY, d / 2 - 0.006, 0.005);
+      const doorGlass = new Mesh(
+        new PlaneGeometry(winW, winH),
+        new MeshStandardMaterial({ color: '#b8d4e3', roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.28, depthWrite: false }),
+      );
+      doorGlass.position.set(winX, bodyY, d / 2 - 0.002);
+      group.add(doorGlass);
+      cyl('#cfd6de', 0.008, 0.008, winH * 0.72, winX + winW / 2 + 0.026, bodyY, d / 2 + 0.02, 10, 0.2, 0.85);
+      // Control panel on right: LED clock display, tactile keypad & rotary timer dial
+      const ledMat = new MeshStandardMaterial({ color: '#2c4236', emissive: '#68f09c', emissiveIntensity: 0.08, roughness: 0.25 });
+      const clock = new Mesh(new BoxGeometry(w * 0.19, 0.045, 0.012), ledMat);
+      clock.position.set(w * 0.36, bodyY + bodyH * 0.24, d / 2 + 0.002);
+      group.add(clock);
+      cyl('#cfd6de', 0.024, 0.024, 0.018, w * 0.36, bodyY - 0.01, d / 2 + 0.008, 14, 0.22, 0.82).rotation.x = Math.PI / 2;
+      box('#eef1f5', 0.055, 0.024, 0.014, w * 0.36, bodyY - bodyH * 0.28, d / 2 + 0.005, 0.005);
+      registerAppliance(item.id, 'microwave', { turntable, interiorGlow, ledMat });
       break;
-    case 'toaster':
-      box(c, w, 0.16, d, 0, 0.08, 0, 0.035);
-      box('#d9a473', 0.09, 0.08, 0.024, -0.05, 0.18, -0.03, 0.01);
-      box('#d9a473', 0.09, 0.08, 0.024, 0.05, 0.18, 0.03, 0.01);
+    }
+    case 'oven_stove': {
+      // Detailed kitchen range: toe-kick, 4 glowing burners with grates, rear control backsplash with chrome knobs, transparent oven window, interior rack & warm oven light
+      box('#2c303b', w - 0.04, 0.06, d - 0.06, 0, 0.03, -0.01, 0.008);
+      box(c, w, h - 0.06, d - 0.02, 0, 0.06 + (h - 0.06) / 2, -0.01, 0.018, 0.35, 0.15);
+      // Rear control backsplash with 4 rotary chrome knobs + clock display
+      box(c, w, 0.14, 0.07, 0, h + 0.07, -d / 2 + 0.035, 0.012, 0.35, 0.15);
+      const ledMat = new MeshStandardMaterial({ color: '#2c4236', emissive: '#68f09c', emissiveIntensity: 0.08, roughness: 0.25 });
+      const clock = new Mesh(new BoxGeometry(0.14, 0.042, 0.012), ledMat);
+      clock.position.set(0, h + 0.08, -d / 2 + 0.072);
+      group.add(clock);
+      for (const kx of [-0.24, -0.14, 0.14, 0.24]) {
+        cyl('#cfd6de', 0.02, 0.02, 0.022, kx, h + 0.075, -d / 2 + 0.076, 12, 0.2, 0.85).rotation.x = Math.PI / 2;
+      }
+      // Dark ceramic cooktop + 4 glowing electric burner coils
+      box('#262a33', w - 0.05, 0.022, d - 0.09, 0, h + 0.005, 0.02, 0.008, 0.28, 0.2);
+      const coilMats: MeshStandardMaterial[] = [];
+      for (const [bx, bz, r] of [[-0.17, -0.1, 0.085], [0.17, -0.1, 0.075], [-0.17, 0.14, 0.075], [0.17, 0.14, 0.09]] as const) {
+        const cm = new MeshStandardMaterial({ color: '#332928', emissive: '#ff521a', emissiveIntensity: 0.02, roughness: 0.5 });
+        coilMats.push(cm);
+        const burner = new Mesh(new CylinderGeometry(r, r, 0.014, 18), cm);
+        burner.position.set(bx, h + 0.018, bz);
+        group.add(burner);
+      }
+      // Oven door frame, glowing interior behind glass & wide chrome bar handle
+      const interiorGlow = new MeshStandardMaterial({ color: '#3a3430', emissive: '#ffae42', emissiveIntensity: 0.04, roughness: 0.4 });
+      const ovenWin = new Mesh(new BoxGeometry(w * 0.7, h * 0.42, 0.024), interiorGlow);
+      ovenWin.position.set(0, h * 0.44, d / 2 - 0.008);
+      group.add(ovenWin);
+      box('#2e333c', w * 0.74, 0.022, 0.026, 0, h * 0.65, d / 2 - 0.006, 0.005);
+      box('#2e333c', w * 0.74, 0.022, 0.026, 0, h * 0.23, d / 2 - 0.006, 0.005);
+      cyl('#cfd6de', 0.012, 0.012, w * 0.7, 0, h * 0.72, d / 2 + 0.032, 12, 0.2, 0.88).rotation.z = Math.PI / 2;
+      for (const sx of [-w * 0.3, w * 0.3]) {
+        cyl('#cfd6de', 0.009, 0.009, 0.03, sx, h * 0.72, d / 2 + 0.012, 8, 0.2, 0.88).rotation.x = Math.PI / 2;
+      }
+      // Simmering stovetop cooking pot (hidden when idle or baking in the oven; appears on the active front-right burner when cooking!)
+      const stovePotGroup = new Group();
+      stovePotGroup.position.set(0.17, h + 0.024, 0.14);
+      stovePotGroup.visible = false;
+      group.add(stovePotGroup);
+      cyl('#3a404a', 0.092, 0.084, 0.11, 0, 0.055, 0, 18, 0.35, 0.65, stovePotGroup);
+      cyl('#cfd6de', 0.095, 0.095, 0.012, 0, 0.112, 0, 18, 0.2, 0.85, stovePotGroup);
+      cyl(WOOD, 0.02, 0.015, 0.022, 0, 0.128, 0, 10, 0.7, 0, stovePotGroup);
+      for (const s of [-1, 1]) {
+        box('#242830', 0.028, 0.016, 0.022, s * 0.105, 0.088, 0, 0.005, 0.5, 0, stovePotGroup);
+      }
+      const steamPuffs: { mesh: Mesh; mat: MeshStandardMaterial; baseX: number; baseY: number; baseZ: number; phase: number }[] = [];
+      for (let i = 0; i < 4; i++) {
+        const sm = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, transparent: true, opacity: 0.26, depthWrite: false });
+        const puff = new Mesh(new SphereGeometry(0.032, 8, 8), sm);
+        puff.position.set(0.17, h + 0.16, 0.14);
+        puff.visible = false;
+        group.add(puff);
+        steamPuffs.push({ mesh: puff, mat: sm, baseX: 0.17, baseY: h + 0.16, baseZ: 0.14, phase: i / 4 });
+      }
+      registerAppliance(item.id, 'oven_stove', { interiorGlow, coilMats, ledMat, stovePotGroup, steamPuffs });
       break;
+    }
+    case 'toaster': {
+      // Retro chrome-trimmed 2-slice toaster: rubber feet, recessed dark toast slots with glowing heating coils, browning dial, sliding lever & pop-up crusted toast slices
+      for (const [fx, fz] of [[-w * 0.38, -d * 0.34], [w * 0.38, -d * 0.34], [-w * 0.38, d * 0.34], [w * 0.38, d * 0.34]] as const) {
+        cyl('#242830', 0.014, 0.016, 0.014, fx, 0.007, fz, 10);
+      }
+      // Sculpted enameled body + brushed chrome base & top collar trim
+      box('#cfd6de', w + 0.008, 0.022, d + 0.008, 0, 0.024, 0, 0.01, 0.2, 0.85);
+      box(c, w, 0.132, d, 0, 0.095, 0, 0.028, 0.3, 0.12);
+      box('#cfd6de', w - 0.02, 0.014, d - 0.02, 0, 0.16, 0, 0.008, 0.2, 0.86);
+      // 2 recessed dark toast slots with glowing orange heating coils
+      const coilMats: MeshStandardMaterial[] = [];
+      for (const sz of [-0.032, 0.032]) {
+        box('#1e2026', w * 0.72, 0.012, 0.028, 0, 0.165, sz, 0.004);
+        const cm = new MeshStandardMaterial({ color: '#4d2b1c', emissive: '#ff5e1a', emissiveIntensity: 0.02, roughness: 0.5 });
+        coilMats.push(cm);
+        const coil = new Mesh(new BoxGeometry(w * 0.66, 0.006, 0.018), cm);
+        coil.position.set(0, 0.166, sz);
+        group.add(coil);
+      }
+      // Rotary browning dial + glowing cancel LED on front
+      cyl('#cfd6de', 0.02, 0.02, 0.016, -w * 0.24, 0.072, d / 2 + 0.006, 14, 0.2, 0.86).rotation.x = Math.PI / 2;
+      const ledMat = new MeshStandardMaterial({ color: '#555d68', emissive: '#ff9638', emissiveIntensity: 0.08, roughness: 0.3 });
+      const led = new Mesh(new SphereGeometry(0.008, 8, 8), ledMat);
+      led.position.set(w * 0.24, 0.072, d / 2 + 0.006);
+      group.add(led);
+      // Animated chrome push-down lever on the right side
+      box('#242830', 0.01, 0.082, 0.016, w / 2 + 0.002, 0.098, 0, 0.003);
+      const toastLever = box('#cfd6de', 0.032, 0.016, 0.032, w / 2 + 0.018, 0.125, 0, 0.006, 0.2, 0.86);
+      // Animated 2 crusted bread slices (tan crust + golden-browning crumb!)
+      const toastSlices = new Group();
+      group.add(toastSlices);
+      const toastMat = new MeshStandardMaterial({ color: '#dfb075', roughness: 0.88 });
+      for (const sz of [-0.032, 0.032]) {
+        const crust = new Mesh(new RoundedBoxGeometry(w * 0.52, 0.092, 0.02, 2, 0.006), mat('#a86834', 0.9));
+        crust.position.set(0, 0.185, sz);
+        toastSlices.add(crust);
+        const crumb = new Mesh(new RoundedBoxGeometry(w * 0.44, 0.076, 0.022, 2, 0.005), toastMat);
+        crumb.position.set(0, 0.185, sz);
+        toastSlices.add(crumb);
+      }
+      registerAppliance(item.id, 'toaster', { toastSlices, toastLever, toastMat, coilMats, ledMat });
+      break;
+    }
     case 'trash_can':
       cyl(c, w * 0.46, w * 0.42, h - 0.05, 0, (h - 0.05) / 2, 0, 18);
       cyl('#565c6e', w * 0.48, w * 0.48, 0.045, 0, h - 0.022, 0, 18);
       box('#343942', 0.09, 0.025, 0.05, 0, 0.02, w * 0.44, 0.008);
       break;
-    case 'washing_machine':
-      box(c, w, h, d, 0, h / 2, 0, 0.025);
-      cyl('#565c6e', 0.2, 0.2, 0.035, 0, h * 0.44, d / 2, 20).rotation.x = Math.PI / 2;
-      cyl('#9ad8eb', 0.14, 0.14, 0.04, 0, h * 0.44, d / 2 + 0.005, 18).rotation.x = Math.PI / 2;
-      box('#d8dde6', w * 0.34, 0.08, 0.02, -w * 0.26, h * 0.86, d / 2, 0.008);
-      break;
-    // ── Kitchen Cabinets ────────────────────────────────────────────────
-    case 'kitchen_base':
-      box(c, w, h - 0.06, d - 0.04, 0, (h - 0.06) / 2, 0, 0.02);
-      box(WOOD, w + 0.02, 0.06, d + 0.02, 0, h - 0.03, 0, 0.015);
-      box(WOOD, w + 0.02, 0.08, 0.03, 0, h + 0.03, -d / 2 + 0.01, 0.01);
-      box(DARK_WOOD, 0.025, 0.09, 0.03, w * 0.32, h * 0.56, d / 2 - 0.01, 0.006);
-      break;
-    case 'kitchen_drawers':
-      box(c, w, h - 0.06, d - 0.04, 0, (h - 0.06) / 2, 0, 0.02);
-      box(WOOD, w + 0.02, 0.06, d + 0.02, 0, h - 0.03, 0, 0.015);
-      box(WOOD, w + 0.02, 0.08, 0.03, 0, h + 0.03, -d / 2 + 0.01, 0.01);
-      for (const dy of [0.24, 0.52, 0.72]) {
-        box(DARK_WOOD, 0.14, 0.022, 0.025, 0, dy, d / 2 - 0.01, 0.006);
+    case 'washing_machine': {
+      // Detailed front-load washer: detergent drawer, cycle dial + LED, chrome porthole bezel, transparent glass door & spinning laundry drum inside
+      const bodyGroup = new Group();
+      group.add(bodyGroup);
+      box(c, w, h, d - 0.02, 0, h / 2, -0.01, 0.022, 0.35, 0.08, bodyGroup);
+      // Top control fascia: detergent dispenser drawer + rotary cycle dial + LED display
+      box('#dfe4ec', w * 0.32, 0.085, 0.022, -w * 0.28, h * 0.87, d / 2 - 0.006, 0.008, 0.4, 0, bodyGroup);
+      cyl('#cfd6de', 0.032, 0.032, 0.024, 0, h * 0.87, d / 2 + 0.002, 16, 0.2, 0.85, bodyGroup).rotation.x = Math.PI / 2;
+      const ledMat = new MeshStandardMaterial({ color: '#2c4236', emissive: '#68f09c', emissiveIntensity: 0.08, roughness: 0.25 });
+      const display = new Mesh(new BoxGeometry(w * 0.22, 0.055, 0.012), ledMat);
+      display.position.set(w * 0.28, h * 0.87, d / 2 - 0.002);
+      bodyGroup.add(display);
+      // Chrome porthole bezel + dark interior drum + tumbling colorful laundry
+      cyl('#cfd6de', 0.215, 0.215, 0.038, 0, h * 0.44, d / 2 - 0.004, 24, 0.2, 0.85, bodyGroup).rotation.x = Math.PI / 2;
+      cyl('#2e333c', 0.165, 0.165, 0.02, 0, h * 0.44, d / 2 - 0.002, 22, 0.5, 0.3, bodyGroup).rotation.x = Math.PI / 2;
+      const drum = new Group();
+      drum.position.set(0, h * 0.44, d / 2 + 0.006);
+      bodyGroup.add(drum);
+      for (const [lx, ly, col] of [[-0.055, -0.045, '#e59a59'], [0.05, -0.035, '#76a78a'], [0, 0.05, '#9e5463']] as const) {
+        const cloth = new Mesh(new SphereGeometry(0.052, 10, 8), mat(col, 0.9));
+        cloth.scale.set(1.1, 0.85, 0.45);
+        cloth.position.set(lx, ly, 0);
+        drum.add(cloth);
       }
+      // Glossy transparent glass porthole cover
+      const glass = new Mesh(
+        new CylinderGeometry(0.165, 0.165, 0.012, 22),
+        new MeshStandardMaterial({ color: '#c7e4f2', roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.34, depthWrite: false }),
+      );
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(0, h * 0.44, d / 2 + 0.018);
+      bodyGroup.add(glass);
+      registerAppliance(item.id, 'washing_machine', { drum, ledMat, jiggleTarget: bodyGroup });
       break;
-    case 'kitchen_sink':
-      box(c, w, h - 0.06, d - 0.04, 0, (h - 0.06) / 2, 0, 0.02);
-      box(WOOD, w + 0.02, 0.06, d + 0.02, 0, h - 0.03, 0, 0.015);
-      box('#d8e2ec', w * 0.68, 0.025, d * 0.56, 0, h - 0.005, 0.02, 0.01);
-      cyl(METAL, 0.016, 0.02, 0.18, 0, h + 0.08, -d * 0.34, 10);
-      box(METAL, 0.026, 0.02, 0.11, 0, h + 0.16, -d * 0.28, 0.008);
-      box(DARK_WOOD, 0.025, 0.09, 0.03, w * 0.34, h * 0.48, d / 2 - 0.01, 0.006);
+    }
+    case 'dryer': {
+      // Dedicated front-load Clothes Dryer: warm heat-cycle dial, amber LED display, bottom lint-vent grille & warm glowing tumble drum
+      const bodyGroup = new Group();
+      group.add(bodyGroup);
+      box(c, w, h, d - 0.02, 0, h / 2, -0.01, 0.022, 0.38, 0.06, bodyGroup);
+      // Top control fascia (darker charcoal accent bar + heat selector dial + amber timer LED)
+      box('#3a404a', w - 0.04, 0.11, 0.02, 0, h * 0.87, d / 2 - 0.006, 0.008, 0.45, 0.12, bodyGroup);
+      cyl('#e59a59', 0.032, 0.032, 0.024, -w * 0.22, h * 0.87, d / 2 + 0.004, 16, 0.28, 0.65, bodyGroup).rotation.x = Math.PI / 2;
+      cyl('#cfd6de', 0.02, 0.02, 0.02, -w * 0.05, h * 0.87, d / 2 + 0.002, 12, 0.25, 0.75, bodyGroup).rotation.x = Math.PI / 2;
+      const ledMat = new MeshStandardMaterial({ color: '#422c1f', emissive: '#ffaa44', emissiveIntensity: 0.1, roughness: 0.25 });
+      const display = new Mesh(new BoxGeometry(w * 0.24, 0.055, 0.012), ledMat);
+      display.position.set(w * 0.24, h * 0.87, d / 2 + 0.001);
+      bodyGroup.add(display);
+      // Charcoal bezel + warm amber interior glow + tumbling clothes drum
+      cyl('#464c57', 0.22, 0.22, 0.038, 0, h * 0.46, d / 2 - 0.004, 24, 0.32, 0.6, bodyGroup).rotation.x = Math.PI / 2;
+      const glowMat = new MeshStandardMaterial({ color: '#3b332d', emissive: '#ff8a33', emissiveIntensity: 0, roughness: 0.5 });
+      const drumBack = new Mesh(new CylinderGeometry(0.168, 0.168, 0.02, 22), glowMat);
+      drumBack.rotation.x = Math.PI / 2;
+      drumBack.position.set(0, h * 0.46, d / 2 - 0.002);
+      bodyGroup.add(drumBack);
+      const drum = new Group();
+      drum.position.set(0, h * 0.46, d / 2 + 0.006);
+      bodyGroup.add(drum);
+      for (const [lx, ly, col] of [[-0.05, -0.04, '#f3e5cc'], [0.055, -0.03, '#e59a59'], [-0.01, 0.052, '#76a78a']] as const) {
+        const cloth = new Mesh(new SphereGeometry(0.05, 10, 8), mat(col, 0.92));
+        cloth.scale.set(1.15, 0.85, 0.45);
+        cloth.position.set(lx, ly, 0);
+        drum.add(cloth);
+      }
+      // Smoked transparent dryer glass door + side pull handle
+      const glass = new Mesh(
+        new CylinderGeometry(0.168, 0.168, 0.012, 22),
+        new MeshStandardMaterial({ color: '#2b2f38', roughness: 0.08, metalness: 0.18, transparent: true, opacity: 0.42, depthWrite: false }),
+      );
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(0, h * 0.46, d / 2 + 0.018);
+      bodyGroup.add(glass);
+      box('#cfd6de', 0.02, 0.1, 0.022, 0.185, h * 0.46, d / 2 + 0.014, 0.006, 0.25, 0.8, bodyGroup);
+      // Bottom warm-air intake / lint filter vent slats
+      for (let i = -2; i <= 2; i++) {
+        box('#3a404a', w * 0.52, 0.01, 0.01, 0, 0.09 + i * 0.018, d / 2 - 0.004, 0.003, 0.6, 0.2, bodyGroup);
+      }
+      registerAppliance(item.id, 'dryer', { drum, interiorGlow: glowMat, ledMat, jiggleTarget: bodyGroup });
       break;
-    case 'kitchen_corner':
-      box(c, w, h - 0.06, d, 0, (h - 0.06) / 2, 0, 0.02);
-      box(WOOD, w + 0.02, 0.06, d + 0.02, 0, h - 0.03, 0, 0.015);
-      box(WOOD, w + 0.02, 0.08, 0.03, 0, h + 0.03, -d / 2 + 0.01, 0.01);
-      box(WOOD, 0.03, 0.08, d + 0.02, -w / 2 + 0.01, h + 0.03, 0, 0.01);
+    }
+    // ── Kitchen Cabinets ────────────────────────────────────────────────
+    case 'kitchen_base': {
+      const toeH = 0.09;
+      const topH = 0.055;
+      const bodyH = h - toeH - topH;
+      const drwH = 0.16;
+      const doorH = bodyH - drwH - 0.055;
+      box(DARK_WOOD, w - 0.04, toeH, d - 0.08, 0, toeH / 2, -0.025, 0.008);
+      box(c, w, bodyH, d - 0.05, 0, toeH + bodyH / 2, -0.015, 0.014);
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.014);
+      box(WOOD, w + 0.02, 0.085, 0.032, 0, h + 0.035, -d / 2 + 0.012, 0.01);
+      drawerFront(c, CREAM, w - 0.07, drwH, 0, h - topH - drwH / 2 - 0.018, d / 2 - 0.032, 'bar', BRASS, 0, d * 0.65);
+      shakerDoor(c, CREAM, w - 0.07, doorH, 0, toeH + doorH / 2 + 0.018, d / 2 - 0.032, 'top-right', BRASS);
       break;
-    case 'kitchen_pantry':
-      box(c, w, h, d, 0, h / 2, 0, 0.02);
-      box(WOOD, w - 0.1, h * 0.36, 0.03, 0, h * 0.72, d / 2 - 0.015, 0.01);
-      box(c, w - 0.08, 0.03, d - 0.06, 0, h * 0.72, 0, 0.008);
-      box(DARK_WOOD, 0.025, 0.1, 0.03, w * 0.32, h * 0.34, d / 2 + 0.005, 0.006);
+    }
+    case 'kitchen_drawers': {
+      const toeH = 0.09;
+      const topH = 0.055;
+      const bodyH = h - toeH - topH;
+      box(DARK_WOOD, w - 0.04, toeH, d - 0.08, 0, toeH / 2, -0.025, 0.008);
+      box(c, w, bodyH, d - 0.05, 0, toeH + bodyH / 2, -0.015, 0.014);
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.014);
+      box(WOOD, w + 0.02, 0.085, 0.032, 0, h + 0.035, -d / 2 + 0.012, 0.01);
+      const specs: [number, number][] = [
+        [toeH + 0.145, 0.25],
+        [toeH + 0.405, 0.22],
+        [toeH + 0.625, 0.17],
+      ];
+      specs.forEach(([dy, dh], idx) => {
+        drawerFront(c, CREAM, w - 0.07, dh, 0, dy, d / 2 - 0.032, 'bar', BRASS, specs.length - 1 - idx, d * 0.68);
+      });
       break;
-    case 'kitchen_upper':
-      box(c, w, h, d, 0, 0, 0, 0.02);
-      box(DARK_WOOD, 0.02, h - 0.08, 0.02, 0, 0, d / 2, 0.005);
-      for (const sx of [-0.07, 0.07]) box(DARK_WOOD, 0.02, 0.08, 0.025, sx, -h * 0.2, d / 2 + 0.01, 0.005);
+    }
+    case 'kitchen_sink': {
+      const toeH = 0.09;
+      const topH = 0.055;
+      const bodyH = h - toeH - topH;
+      box(DARK_WOOD, w - 0.04, toeH, d - 0.08, 0, toeH / 2, -0.025, 0.008);
+      box(c, w, bodyH, d - 0.05, 0, toeH + bodyH / 2, -0.015, 0.014);
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.014);
+      box(WOOD, w + 0.02, 0.085, 0.032, 0, h + 0.035, -d / 2 + 0.012, 0.01);
+      // Stainless recessed sink rim + basin + drain + gooseneck faucet + tap lever
+      box('#cfd6de', w * 0.68, 0.02, d * 0.58, 0, h + 0.006, 0.03, 0.01, 0.22, 0.78);
+      box('#b5c7d4', w * 0.6, 0.012, d * 0.48, 0, h + 0.013, 0.03, 0.006, 0.18, 0.45);
+      cyl('#5a6270', 0.024, 0.024, 0.008, 0, h + 0.018, 0.03, 12, 0.25, 0.8);
+      cyl('#cfd6de', 0.014, 0.018, 0.2, 0, h + 0.1, -d * 0.34, 12, 0.2, 0.85);
+      box('#cfd6de', 0.024, 0.022, 0.13, 0, h + 0.195, -d * 0.26, 0.008, 0.2, 0.85);
+      cyl('#cfd6de', 0.012, 0.012, 0.04, 0, h + 0.175, -d * 0.18, 10, 0.2, 0.85);
+      box('#cfd6de', 0.055, 0.014, 0.014, 0.045, h + 0.06, -d * 0.34, 0.004, 0.2, 0.85);
+      // Top apron + twin lower shaker doors
+      box(CREAM, w - 0.08, 0.12, 0.018, 0, h - topH - 0.08, d / 2 - 0.03, 0.006);
+      const doorW = (w - 0.1) / 2;
+      const doorH = bodyH - 0.18;
+      shakerDoor(c, CREAM, doorW, doorH, -doorW / 2 - 0.01, toeH + doorH / 2 + 0.02, d / 2 - 0.032, 'top-right', BRASS);
+      shakerDoor(c, CREAM, doorW, doorH, doorW / 2 + 0.01, toeH + doorH / 2 + 0.02, d / 2 - 0.032, 'top-left', BRASS);
+      group.add(createSinkWaterRig(item.id, {
+        faucetX: 0,
+        faucetY: h + 0.155,
+        faucetZ: -d * 0.18,
+        basinY: h + 0.019,
+        basinW: w * 0.54,
+        basinD: d * 0.42,
+      }));
       break;
-    case 'kitchen_upper_open':
-      box(c, w, 0.04, d, 0, h / 2 - 0.02, 0, 0.01);
-      box(c, w, 0.04, d, 0, -h / 2 + 0.02, 0, 0.01);
-      box(c, 0.04, h, d, -w / 2 + 0.02, 0, 0, 0.01);
-      box(c, 0.04, h, d, w / 2 - 0.02, 0, 0, 0.01);
-      box(WOOD, w - 0.06, h - 0.06, 0.03, 0, 0, -d / 2 + 0.02, 0.008);
-      box(WOOD, w - 0.06, 0.03, d - 0.04, 0, 0, 0, 0.008);
+    }
+    case 'kitchen_corner': {
+      const toeH = 0.09;
+      const topH = 0.055;
+      const bodyH = h - toeH - topH;
+      box(DARK_WOOD, w - 0.06, toeH, d - 0.06, 0, toeH / 2, 0, 0.008);
+      box(c, w - 0.02, bodyH, d - 0.02, 0, toeH + bodyH / 2, 0, 0.014);
+      box(WOOD, w + 0.02, topH, d + 0.02, 0, h - topH / 2, 0, 0.014);
+      box(WOOD, w + 0.02, 0.085, 0.032, 0, h + 0.035, -d / 2 + 0.012, 0.01);
+      box(WOOD, 0.032, 0.085, d + 0.02, -w / 2 + 0.012, h + 0.035, 0, 0.01);
+      // Recessed shaker door on front face
+      shakerDoor(c, CREAM, w * 0.56, bodyH - 0.06, w * 0.14, toeH + bodyH / 2, d / 2 - 0.006, 'top-left', BRASS);
       break;
+    }
+    case 'kitchen_pantry': {
+      // Tall cozy pantry: toe-kick base, lower shaker cabinet + drawer, hollow upper open shelving with canisters & dishes, crown trim
+      const toeH = 0.09;
+      const lowerTop = 1.06;
+      const t = 0.04;
+      const innerW = w - t * 2;
+      // Toe-kick plinth & crown cornice
+      box(DARK_WOOD, w - 0.04, toeH, d - 0.06, 0, toeH / 2, -0.02, 0.008);
+      box(c, w + 0.04, 0.05, d + 0.03, 0, h - 0.025, 0.008, 0.012);
+      // Lower closed cabinet body
+      const lowerH = lowerTop - toeH;
+      box(c, w, lowerH, d - 0.016, 0, toeH + lowerH / 2, -0.008, 0.014);
+      box(WOOD, w + 0.02, 0.038, d + 0.02, 0, lowerTop, 0.006, 0.01);
+      // Lower shaker door + middle drawer
+      shakerDoor(c, CREAM, w - 0.08, lowerH - 0.26, 0, toeH + (lowerH - 0.26) / 2 + 0.03, d / 2 - 0.006, 'top-right', BRASS);
+      drawerFront(c, CREAM, w - 0.08, 0.15, 0, lowerTop - 0.11, d / 2 - 0.006, 'bar', BRASS);
+      // Hollow upper pantry alcove (side walls + warm wood back panel)
+      const upperH = h - lowerTop - 0.05;
+      for (const s of [-1, 1]) {
+        box(c, t, upperH, d, s * (w / 2 - t / 2), lowerTop + upperH / 2, 0, 0.01);
+      }
+      box(WOOD, innerW + 0.01, upperH, 0.026, 0, lowerTop + upperH / 2, -d / 2 + 0.016, 0.005);
+      // 2 upper interior shelves
+      const s1 = lowerTop + upperH * 0.35;
+      const s2 = lowerTop + upperH * 0.68;
+      for (const sy of [s1, s2]) {
+        box(WOOD, innerW + 0.004, 0.03, d - 0.035, 0, sy, 0.005, 0.006);
+      }
+      // Pantry props: stacked plates & bowls on counter ledge, glass/ceramic canisters on shelves
+      for (let i = 0; i < 3; i++) {
+        cyl(CREAM, 0.09, 0.075, 0.018, -0.11, lowerTop + 0.028 + i * 0.02, 0.02, 16);
+      }
+      cyl('#ce6542', 0.055, 0.05, 0.11, 0.12, lowerTop + 0.074, 0.02, 14);
+      cyl(WOOD, 0.058, 0.058, 0.018, 0.12, lowerTop + 0.134, 0.02, 14);
+      // Shelf 1 canisters
+      for (const [cx, col, ch] of [[-0.14, CREAM, 0.13], [0, '#76a78a', 0.16], [0.14, '#e59a59', 0.12]] as const) {
+        cyl(col, 0.048, 0.048, ch, cx, s1 + 0.015 + ch / 2, 0.02, 14);
+        cyl(WOOD, 0.05, 0.05, 0.018, cx, s1 + 0.015 + ch + 0.009, 0.02, 14);
+      }
+      // Shelf 2 woven basket + ceramic pitcher
+      box('#c99770', 0.22, 0.13, 0.24, -0.09, s2 + 0.08, 0.02, 0.018);
+      cyl('#f3f5f8', 0.052, 0.064, 0.15, 0.13, s2 + 0.09, 0.02, 14);
+      break;
+    }
+    case 'kitchen_upper': {
+      // Wall-mounted upper cabinet (centered around y = 0; shifted by CENTERED_WALL_ITEMS)
+      box(c, w, h, d - 0.02, 0, 0, -0.01, 0.014);
+      box(WOOD, w + 0.03, 0.032, d + 0.02, 0, h / 2 - 0.016, 0.006, 0.008);
+      const doorW = (w - 0.08) / 2;
+      const doorH = h - 0.08;
+      shakerDoor(c, CREAM, doorW, doorH, -doorW / 2 - 0.01, -0.008, d / 2 - 0.006, 'right', BRASS);
+      shakerDoor(c, CREAM, doorW, doorH, doorW / 2 + 0.01, -0.008, d / 2 - 0.006, 'left', BRASS);
+      break;
+    }
+    case 'kitchen_upper_open': {
+      // Open upper kitchen shelf stocked with stacked plates, bowls & mugs (centered around y = 0)
+      box(c, w, 0.036, d, 0, h / 2 - 0.018, 0, 0.008);
+      box(c, w, 0.036, d, 0, -h / 2 + 0.018, 0, 0.008);
+      box(c, 0.036, h, d, -w / 2 + 0.018, 0, 0, 0.008);
+      box(c, 0.036, h, d, w / 2 - 0.018, 0, 0, 0.008);
+      box(CREAM, w - 0.05, h - 0.05, 0.022, 0, 0, -d / 2 + 0.014, 0.005);
+      box(WOOD, w - 0.05, 0.028, d - 0.035, 0, 0, 0.004, 0.006);
+      // Lower shelf: stacked ceramic plates & mugs
+      for (let i = 0; i < 4; i++) {
+        cyl('#f7f4ee', 0.085, 0.072, 0.016, -0.18, -h / 2 + 0.044 + i * 0.018, 0.01, 16);
+      }
+      for (const [mx, col] of [[0.06, '#e59a59'], [0.22, '#76a78a']] as const) {
+        cyl(col, 0.042, 0.038, 0.09, mx, -h / 2 + 0.081, 0.02, 14);
+        box(col, 0.02, 0.05, 0.02, mx + 0.046, -h / 2 + 0.081, 0.02, 0.006);
+      }
+      // Upper shelf: ceramic bowls & spice canisters
+      cyl('#ce6542', 0.075, 0.048, 0.075, -0.16, 0.052, 0.01, 16);
+      cyl(CREAM, 0.046, 0.046, 0.12, 0.06, 0.074, 0.01, 14);
+      cyl(WOOD, 0.048, 0.048, 0.018, 0.06, 0.14, 0.01, 14);
+      cyl('#5b6e82', 0.042, 0.042, 0.1, 0.2, 0.064, 0.01, 14);
+      cyl(WOOD, 0.044, 0.044, 0.018, 0.2, 0.12, 0.01, 14);
+      break;
+    }
     // ── Lamps & Lighting ────────────────────────────────────────────────
     case 'candelabra':
       cyl(c, 0.055, 0.065, 0.025, 0, 0.012, 0, 14);
@@ -1701,11 +3165,13 @@ export function buildFurnitureMesh(
       break;
     }
     case 'ceiling_fan':
-      cyl(METAL, 0.024, 0.024, 0.28, 0, 0.06, 0, 10);
-      cyl(METAL, 0.1, 0.1, 0.08, 0, -0.1, 0, 16);
+      // Ceiling canopy flush at y = h, downrod hanging down to motor & 4 blades
+      cyl(METAL, 0.09, 0.07, 0.03, 0, h - 0.015, 0, 14);
+      cyl(METAL, 0.024, 0.024, h - 0.1, 0, h - 0.03 - (h - 0.1) / 2, 0, 10);
+      cyl(METAL, 0.11, 0.11, 0.08, 0, 0.055, 0, 16);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        const blade = box(c, 0.48, 0.02, 0.14, Math.cos(a) * 0.32, -0.1, Math.sin(a) * 0.32, 0.008);
+        const blade = box(c, 0.48, 0.02, 0.14, Math.cos(a) * 0.32, 0.055, Math.sin(a) * 0.32, 0.008);
         blade.rotation.y = -a;
       }
       break;
@@ -1716,10 +3182,114 @@ export function buildFurnitureMesh(
       cyl('#d8edf5', 0.16, 0.16, 0.09, 0, 1.02, 0, 16).rotation.x = Math.PI / 2;
       break;
     case 'pendant_lamp': {
-      cyl(METAL, 0.012, 0.012, 0.44, 0, 0.1, 0, 8);
+      cyl(METAL, 0.065, 0.05, 0.028, 0, h - 0.014, 0, 12);
+      cyl(METAL, 0.012, 0.012, h - 0.2, 0, h - 0.02 - (h - 0.2) / 2, 0, 8);
       const dome = new Mesh(new CylinderGeometry(0.07, 0.22, 0.18, 18), new MeshStandardMaterial({ color: c, roughness: 0.45, emissive: '#ffbe6b', emissiveIntensity: lampOn ? 0.55 : 0.04 }));
-      dome.position.set(0, -0.18, 0);
+      dome.position.set(0, 0.09, 0);
       group.add(dome);
+      break;
+    }
+    case 'flush_ceiling_light': {
+      // Low-profile frosted dome light mounted flush to the ceiling
+      cyl(BRASS, w * 0.48, w * 0.48, 0.036, 0, h - 0.018, 0, 20);
+      const diffuser = new Mesh(
+        new SphereGeometry(w * 0.44, 18, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        new MeshStandardMaterial({
+          color: c,
+          roughness: 0.35,
+          emissive: '#ffdf9e',
+          emissiveIntensity: lampOn ? 0.85 : 0.05,
+        }),
+      );
+      diffuser.scale.set(1, 0.55, 1);
+      diffuser.position.set(0, h - 0.03, 0);
+      group.add(diffuser);
+      break;
+    }
+    case 'chandelier': {
+      // Classic 6-arm cozy chandelier hanging from ceiling canopy
+      cyl(c, 0.08, 0.06, 0.03, 0, h - 0.015, 0, 14);
+      cyl(c, 0.016, 0.016, h - 0.18, 0, h - 0.02 - (h - 0.18) / 2, 0, 10);
+      cyl(c, 0.06, 0.045, 0.12, 0, 0.14, 0, 12);
+      const bulbMat = new MeshStandardMaterial({
+        color: '#fff6de',
+        roughness: 0.25,
+        emissive: '#ffd27d',
+        emissiveIntensity: lampOn ? 1.0 : 0.06,
+      });
+      const arms = 6;
+      const r = w * 0.4;
+      for (let i = 0; i < arms; i++) {
+        const a = (i / arms) * Math.PI * 2;
+        const arm = box(c, r, 0.022, 0.022, Math.cos(a) * (r / 2), 0.14, Math.sin(a) * (r / 2), 0.006);
+        arm.rotation.y = -a;
+        const cup = cyl(c, 0.045, 0.03, 0.035, Math.cos(a) * r, 0.165, Math.sin(a) * r, 10);
+        cup.castShadow = false;
+        const bulb = new Mesh(new SphereGeometry(0.042, 10, 8), bulbMat);
+        bulb.position.set(Math.cos(a) * r, 0.215, Math.sin(a) * r);
+        group.add(bulb);
+      }
+      break;
+    }
+    case 'track_light': {
+      // Modern ceiling track bar with 3 angled spotlight heads
+      cyl(c, 0.055, 0.055, 0.028, 0, h - 0.014, 0, 12);
+      box(c, w, 0.035, 0.055, 0, h - 0.045, 0, 0.008);
+      const lensMat = new MeshStandardMaterial({
+        color: '#fff7e0',
+        roughness: 0.2,
+        emissive: '#ffd584',
+        emissiveIntensity: lampOn ? 1.05 : 0.06,
+      });
+      for (const sx of [-w * 0.34, 0, w * 0.34]) {
+        cyl(c, 0.014, 0.014, 0.06, sx, h - 0.085, 0, 8);
+        const head = cyl(c, 0.042, 0.055, 0.12, sx, 0.08, 0.02, 12);
+        head.rotation.x = 0.42;
+        const lens = new Mesh(new CylinderGeometry(0.046, 0.046, 0.015, 12), lensMat);
+        lens.position.set(sx, 0.035, 0.045);
+        lens.rotation.x = 0.42;
+        group.add(lens);
+      }
+      break;
+    }
+    case 'ceiling_lantern': {
+      // Warm glowing paper/woven sphere lantern on a ceiling cord
+      cyl(WOOD, 0.065, 0.055, 0.026, 0, h - 0.013, 0, 12);
+      cyl(METAL, 0.01, 0.01, h - 0.36, 0, h - 0.02 - (h - 0.36) / 2, 0, 8);
+      const orb = new Mesh(
+        new SphereGeometry(w * 0.46, 18, 14),
+        new MeshStandardMaterial({
+          color: c,
+          roughness: 0.72,
+          emissive: '#ffbe66',
+          emissiveIntensity: lampOn ? 0.78 : 0.05,
+        }),
+      );
+      orb.position.set(0, w * 0.46, 0);
+      group.add(orb);
+      cyl(WOOD, 0.08, 0.09, 0.03, 0, w * 0.9, 0, 14);
+      cyl(WOOD, 0.075, 0.065, 0.028, 0, 0.015, 0, 14);
+      break;
+    }
+    case 'star_pendant': {
+      // Cozy hanging star lamp
+      cyl(BRASS, 0.06, 0.05, 0.026, 0, h - 0.013, 0, 12);
+      cyl(BRASS, 0.01, 0.01, h - 0.36, 0, h - 0.02 - (h - 0.36) / 2, 0, 8);
+      const starMat = new MeshStandardMaterial({
+        color: c,
+        roughness: 0.35,
+        emissive: '#ffd26a',
+        emissiveIntensity: lampOn ? 0.92 : 0.06,
+      });
+      for (let i = 0; i < 3; i++) {
+        const beam = new Mesh(new RoundedBoxGeometry(w * 0.78, 0.08, 0.08, 2, 0.02), starMat);
+        beam.position.set(0, 0.2, 0);
+        beam.rotation.z = (i * Math.PI) / 3;
+        group.add(beam);
+      }
+      const core = new Mesh(new SphereGeometry(0.11, 12, 10), starMat);
+      core.position.set(0, 0.2, 0);
+      group.add(core);
       break;
     }
     case 'tripod_lamp': {
@@ -1781,6 +3351,30 @@ export function buildFurnitureMesh(
         group.add(bulb);
       }
       box('#3a3f4d', w - 0.06, 0.014, 0.014, 0, 0.08, 0.02, 0.004);
+      break;
+    }
+    case 'light_switch': {
+      // Detailed wall rocker light switch (centered around y = 0; shifted by CENTERED_WALL_ITEMS)
+      box(c, w, h, 0.016, 0, 0, 0.008, 0.006, 0.35);
+      box('#d8dde6', w * 0.44, h * 0.56, 0.014, 0, 0, 0.014, 0.004, 0.45);
+      for (const sy of [-h * 0.38, h * 0.38]) {
+        cyl(BRASS, 0.005, 0.005, 0.006, 0, sy, 0.017, 10, 0.25, 0.78).rotation.x = Math.PI / 2;
+      }
+      // Tilting 3D rocker paddle (angled up when ON, down when OFF)
+      const rocker = box('#fffcf6', w * 0.34, h * 0.46, 0.02, 0, 0, 0.024, 0.004, 0.3);
+      rocker.rotation.x = lampOn ? -0.22 : 0.22;
+      // Warm amber status LED indicator above rocker
+      const led = new Mesh(
+        new SphereGeometry(0.006, 8, 8),
+        new MeshStandardMaterial({
+          color: lampOn ? '#ffd26a' : '#8a929e',
+          emissive: '#ffaa33',
+          emissiveIntensity: lampOn ? 1.2 : 0.05,
+          roughness: 0.25,
+        }),
+      );
+      led.position.set(0, h * 0.29, 0.018);
+      group.add(led);
       break;
     }
     // ── Pets ────────────────────────────────────────────────────────────
@@ -2029,28 +3623,58 @@ export function buildFurnitureMesh(
       }
       break;
     }
-    case 'garden_pot': {
-      // Cozy tapered garden pot with rim, tilled dry/watered soil, and generic plant growth
-      const potH = h - 0.02;
-      const topR = Math.min(w, d) * 0.44;
-      const botR = topR * 0.72;
-      cyl(c, topR, botR, potH - 0.06, 0, (potH - 0.06) / 2, 0, 14);
-      cyl(c, topR + 0.035, topR + 0.02, 0.075, 0, potH - 0.035, 0, 14);
+    case 'garden_plot': {
+      // Raised wooden box garden plot with visible furrowed soil and plant growth
+      const rimH = h;
+      const rimT = 0.065;
+      const soilH = rimH - 0.035;
+      box(c, w, rimH, rimT, 0, rimH / 2, d / 2 - rimT / 2);
+      box(c, w, rimH, rimT, 0, rimH / 2, -d / 2 + rimT / 2);
+      box(c, rimT, rimH, d - rimT * 2, -w / 2 + rimT / 2, rimH / 2, 0);
+      box(c, rimT, rimH, d - rimT * 2, w / 2 - rimT / 2, rimH / 2, 0);
       const watered = Boolean(item.plantWatered);
       const soil = new Mesh(
-        new CylinderGeometry(topR - 0.03, topR - 0.04, 0.04, 14),
+        new BoxGeometry(w - rimT * 1.9, soilH, d - rimT * 1.9),
         new MeshStandardMaterial({
           map: soilTexture(watered),
           roughness: watered ? 0.36 : 0.94,
           metalness: watered ? 0.05 : 0,
         }),
       );
-      soil.position.y = potH - 0.035;
+      soil.position.y = soilH / 2;
       soil.receiveShadow = true;
+      soil.userData.sharedMap = true;
       group.add(soil);
       if (item.plantStage && item.plantStage !== 'empty') {
         const plant = buildGenericPlant(item.plantStage);
-        plant.position.y = potH - 0.02;
+        plant.position.y = soilH;
+        group.add(plant);
+      }
+      break;
+    }
+    case 'garden_pot': {
+      // Cozy tapered garden pot with rim, visible tilled dry/watered soil, and generic plant growth
+      const potH = h - 0.02;
+      const topR = Math.min(w, d) * 0.44;
+      const botR = topR * 0.72;
+      cyl(c, topR, botR, potH - 0.06, 0, (potH - 0.06) / 2, 0, 14);
+      cyl(c, topR + 0.035, topR + 0.02, 0.075, 0, potH - 0.038, 0, 14);
+      const watered = Boolean(item.plantWatered);
+      const soil = new Mesh(
+        new CylinderGeometry(topR - 0.015, topR - 0.03, 0.028, 14),
+        new MeshStandardMaterial({
+          map: soilTexture(watered),
+          roughness: watered ? 0.36 : 0.94,
+          metalness: watered ? 0.05 : 0,
+        }),
+      );
+      soil.position.y = potH + 0.004;
+      soil.receiveShadow = true;
+      soil.userData.sharedMap = true;
+      group.add(soil);
+      if (item.plantStage && item.plantStage !== 'empty') {
+        const plant = buildGenericPlant(item.plantStage);
+        plant.position.y = potH + 0.014;
         group.add(plant);
       }
       break;
@@ -2122,10 +3746,29 @@ export function buildFurnitureMesh(
       box(c, 0.88, 0.26, d, w / 2 - 0.44, 0.23, 0, 0.06);
       box(c, 0.22, 0.52, d, w / 2 - 0.11, 0.58, 0, 0.07);
       box(c, 0.2, 0.42, 0.86, -w / 2 + 0.1, 0.46, -d / 2 + 0.44, 0.06);
-      legs(DARK_WOOD, w, d, 0.12);
+      // 6 legs positioned strictly beneath the L-shaped base (no orphan leg in the open corner)
+      for (const [lx, lz] of [
+        [-w / 2 + 0.08, -d / 2 + 0.08],
+        [-w / 2 + 0.08, -d / 2 + 0.8],
+        [w / 2 - 0.08, -d / 2 + 0.08],
+        [w / 2 - 0.8, -d / 2 + 0.8],
+        [w / 2 - 0.8, d / 2 - 0.08],
+        [w / 2 - 0.08, d / 2 - 0.08],
+      ] as const) {
+        box(DARK_WOOD, 0.06, 0.12, 0.06, lx, 0.06, lz, 0.015);
+      }
       break;
     case 'chaise_sofa':
-      legs(DARK_WOOD, w, d, 0.12);
+      for (const [lx, lz] of [
+        [-w / 2 + 0.08, -d / 2 + 0.08],
+        [-w / 2 + 0.08, -d / 2 + 0.8],
+        [w / 2 - 0.08, -d / 2 + 0.08],
+        [w / 2 - 0.76, -d / 2 + 0.8],
+        [w / 2 - 0.76, d / 2 - 0.08],
+        [w / 2 - 0.08, d / 2 - 0.08],
+      ] as const) {
+        box(DARK_WOOD, 0.06, 0.12, 0.06, lx, 0.06, lz, 0.015);
+      }
       box(c, w, 0.26, 0.88, 0, 0.23, -d / 2 + 0.44, 0.06);
       box(c, w, 0.52, 0.22, 0, 0.58, -d / 2 + 0.11, 0.07);
       box(c, 0.84, 0.26, d, w / 2 - 0.42, 0.23, 0, 0.06);
@@ -2248,18 +3891,46 @@ export function buildFurnitureMesh(
       box('#343942', 0.02, w * 0.3, 0.02, 0, w * 0.12, 0.045, 0.005);
       box('#343942', w * 0.24, 0.02, 0.02, w * 0.1, 0, 0.045, 0.005);
       break;
-    case 'curtains_open':
-      cyl(METAL, 0.016, 0.016, w + 0.14, 0, h / 2 - 0.04, 0.07, 10).rotation.z = Math.PI / 2;
-      for (const sx of [-w / 2 + 0.18, w / 2 - 0.18]) {
-        box(c, 0.34, h - 0.06, 0.06, sx, -0.03, 0.07, 0.025);
+    case 'curtains_open': {
+      // Curtain rod mounted forward of window sills (z = 0.125) with wall brackets, brass finials & pleated side drapes
+      const rodZ = 0.125;
+      const rodY = h / 2 - 0.04;
+      cyl(METAL, 0.015, 0.015, w + 0.16, 0, rodY, rodZ, 12, 0.3, 0.72).rotation.z = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const finial = new Mesh(new SphereGeometry(0.026, 10, 8), mat(BRASS, 0.28, '#000000', 0, 0.75));
+        finial.position.set(s * (w / 2 + 0.095), rodY, rodZ);
+        group.add(finial);
+        box(METAL, 0.024, 0.036, rodZ, s * (w / 2 - 0.04), rodY, rodZ / 2, 0.006, 0.35, 0.65);
+        // 3 soft vertical fabric pleats per side panel
+        const baseX = s * (w / 2 - 0.17);
+        for (let p = -1; p <= 1; p++) {
+          box(c, 0.115, h - 0.06, 0.042, baseX + p * 0.095, -0.03, rodZ + (p === 0 ? 0.01 : -0.005), 0.02, 0.92);
+        }
+        // Subtle fabric tie-back sash
+        box(CREAM, 0.32, 0.036, 0.056, baseX, -h * 0.08, rodZ + 0.004, 0.012, 0.9);
       }
       break;
-    case 'curtains_closed':
-      cyl(METAL, 0.016, 0.016, w + 0.14, 0, h / 2 - 0.04, 0.07, 10).rotation.z = Math.PI / 2;
-      for (let i = -2; i <= 2; i++) {
-        box(c, w / 5.1, h - 0.06, 0.065, i * (w / 5.2), -0.03, 0.07, 0.025);
+    }
+    case 'curtains_closed': {
+      // Closed pleated curtains mounted forward of window sills (z = 0.125) with wall brackets & brass finials
+      const rodZ = 0.125;
+      const rodY = h / 2 - 0.04;
+      cyl(METAL, 0.015, 0.015, w + 0.16, 0, rodY, rodZ, 12, 0.3, 0.72).rotation.z = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const finial = new Mesh(new SphereGeometry(0.026, 10, 8), mat(BRASS, 0.28, '#000000', 0, 0.75));
+        finial.position.set(s * (w / 2 + 0.095), rodY, rodZ);
+        group.add(finial);
+        box(METAL, 0.024, 0.036, rodZ, s * (w / 2 - 0.04), rodY, rodZ / 2, 0.006, 0.35, 0.65);
+      }
+      const pleats = 8;
+      const pw = w / pleats;
+      for (let i = 0; i < pleats; i++) {
+        const px = -w / 2 + (i + 0.5) * pw;
+        const zOff = i % 2 === 0 ? 0.01 : -0.008;
+        box(c, pw * 1.06, h - 0.06, 0.046, px, -0.03, rodZ + zOff, 0.022, 0.92);
       }
       break;
+    }
     case 'wall_heart':
       cyl(c, 0.12, 0.12, 0.04, -0.085, 0.06, 0.02, 16).rotation.x = Math.PI / 2;
       cyl(c, 0.12, 0.12, 0.04, 0.085, 0.06, 0.02, 16).rotation.x = Math.PI / 2;
@@ -2267,7 +3938,7 @@ export function buildFurnitureMesh(
       break;
     case 'round_mirror':
       cyl(c, w / 2, w / 2, 0.045, 0, 0, 0.022, 24).rotation.x = Math.PI / 2;
-      cyl('#d8edf5', w * 0.42, w * 0.42, 0.05, 0, 0, 0.025, 24).rotation.x = Math.PI / 2;
+      addMirrorPane(new CircleGeometry(w * 0.42, 26), 0, 0, 0.048);
       break;
     case 'pegboard':
       box(c, w, h, 0.035, 0, 0, 0.018, 0.012);
@@ -2344,19 +4015,10 @@ export function buildFurnitureMesh(
       const ft = 0.08;
       const jambD = 0.21;
       const jambZ = -0.055;
-      const skyMat = new MeshStandardMaterial({
-        color: '#b8e0f5',
-        roughness: 0.08,
-        metalness: 0.16,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        emissive: '#ffd296',
-        emissiveIntensity: 0.14,
-      });
+      const skyMat = createWindowGlassMaterial();
       const glow = new PointLight(0xffb878, 1.35, 5.0, 1.4);
       glow.position.set(0, h * 0.45, 0.72);
-      group.add(glow);
+      if (!options?.omitLight) group.add(glow);
       const beamMat = new MeshBasicMaterial({
         color: 0xffc890,
         transparent: true,
@@ -2398,15 +4060,19 @@ export function buildFurnitureMesh(
           const seg = box(frameCol, (Math.PI * w) / 18, ft, jambD, Math.cos(a) * rx, archY + Math.sin(a) * rx, jambZ, 0.012);
           seg.rotation.z = a + Math.PI / 2;
         }
-        const pane = new Mesh(new PlaneGeometry(w - ft * 1.8, archY - ft), skyMat);
-        pane.position.set(0, archY / 2, -0.02);
-        pane.userData.sharedMap = true;
-        group.add(pane);
-        const topPane = new Mesh(new CylinderGeometry(rx - ft * 0.4, rx - ft * 0.4, 0.01, 20), skyMat);
-        topPane.rotation.x = Math.PI / 2;
-        topPane.position.set(0, archY, -0.02);
-        topPane.userData.sharedMap = true;
-        group.add(topPane);
+        // Clean single arched glass shape (fixed, non-openable)
+        const glassR = Math.max(0.08, rx - ft * 0.45);
+        const archShape = new Shape();
+        archShape.moveTo(-glassR, ft);
+        archShape.lineTo(-glassR, archY);
+        archShape.absarc(0, archY, glassR, Math.PI, 0, true);
+        archShape.lineTo(glassR, ft);
+        archShape.closePath();
+        const archGlass = new Mesh(new ShapeGeometry(archShape, 18), skyMat);
+        archGlass.position.set(0, 0, -0.02);
+        archGlass.userData.sharedMap = true;
+        group.add(archGlass);
+
         box(frameCol, 0.04, h - ft * 1.8, 0.04, 0, h / 2, -0.01, 0.008);
         box(frameCol, w - ft * 1.6, 0.04, 0.04, 0, archY, -0.01, 0.008);
         box(frameCol, w + 0.06, 0.055, d + 0.06, 0, 0.028, 0.02, 0.012);
@@ -2415,17 +4081,42 @@ export function buildFurnitureMesh(
         box(frameCol, w, ft, jambD, 0, ft / 2, jambZ, 0.015);
         box(frameCol, ft, h - ft * 2, jambD, -w / 2 + ft / 2, h / 2, jambZ, 0.015);
         box(frameCol, ft, h - ft * 2, jambD, w / 2 - ft / 2, h / 2, jambZ, 0.015);
-        const pane = new Mesh(new PlaneGeometry(w - ft * 1.8, h - ft * 1.8), skyMat);
-        pane.position.set(0, h / 2, -0.02);
-        pane.userData.sharedMap = true;
-        group.add(pane);
+        const innerW = w - ft * 1.8;
+        const innerH = h - ft * 1.8;
         if (item.type === 'casement_window') {
-          box(frameCol, 0.045, h - ft * 1.6, 0.045, 0, h / 2, -0.01, 0.008);
-          box(frameCol, w - ft * 1.6, 0.04, 0.04, 0, h / 2, -0.01, 0.008);
-        } else if (item.type === 'panoramic_window') {
-          for (const sx of [-w / 6, w / 6]) box(frameCol, 0.04, h - ft * 1.6, 0.04, sx, h / 2, -0.01, 0.008);
-        } else if (item.type === 'blinds_window') {
-          box(c, w - ft * 1.8, h * 0.34, 0.05, 0, h - ft - h * 0.17, 0.02, 0.012);
+          // Real double casement window: twin sashes swing cleanly outward
+          const leafW = innerW / 2;
+          const leftPivot = new Group();
+          leftPivot.position.set(-innerW / 2, h / 2, -0.02);
+          const rightPivot = new Group();
+          rightPivot.position.set(innerW / 2, h / 2, -0.02);
+          group.add(leftPivot, rightPivot);
+
+          const sashMat = mat(frameCol, 0.78);
+          for (const [piv, dir] of [[leftPivot, 1], [rightPivot, -1]] as const) {
+            const p = new Mesh(new PlaneGeometry(leafW - 0.03, innerH - 0.03), skyMat);
+            p.position.x = dir * (leafW / 2);
+            p.userData.sharedMap = true;
+            piv.add(p);
+            const stile = new Mesh(new RoundedBoxGeometry(0.036, innerH, 0.038, 2, 0.006), sashMat);
+            stile.position.set(dir * (leafW - 0.018), 0, 0.008);
+            piv.add(stile);
+            const handle = new Mesh(new RoundedBoxGeometry(0.02, 0.08, 0.03, 2, 0.004), mat(BRASS, 0.3));
+            handle.position.set(dir * (leafW - 0.045), 0, 0.024);
+            piv.add(handle);
+          }
+          registerDivisionDoor(`item:${item.id}`, 'double', leftPivot, innerH, rightPivot);
+        } else {
+          // Fixed panoramic_window and blinds_window (non-openable)
+          const pane = new Mesh(new PlaneGeometry(innerW, innerH), skyMat);
+          pane.position.set(0, h / 2, -0.02);
+          pane.userData.sharedMap = true;
+          group.add(pane);
+          if (item.type === 'panoramic_window') {
+            for (const sx of [-w / 6, w / 6]) box(frameCol, 0.04, h - ft * 1.6, 0.04, sx, h / 2, -0.01, 0.008);
+          } else if (item.type === 'blinds_window') {
+            box(c, innerW, h * 0.34, 0.05, 0, h - ft - h * 0.17, 0.02, 0.012);
+          }
         }
         box(frameCol, w + 0.06, 0.055, d + 0.06, 0, 0.028, 0.02, 0.012);
       }
@@ -2437,7 +4128,7 @@ export function buildFurnitureMesh(
   const CENTERED_WALL_ITEMS = new Set<string>([
     'bunting_flags', 'towel_bar', 'toilet_paper', 'door_archway',
     'range_hood', 'kitchen_upper', 'kitchen_upper_open',
-    'ceiling_fan', 'pendant_lamp', 'wall_sconce', 'string_lights',
+    'wall_sconce', 'string_lights', 'light_switch',
     'cat_steps', 'hanging_plant', 'wooden_trellis', 'wall_ivy',
     'acoustic_panel', 'oval_art', 'vinyl_frame', 'striped_awning', 'wall_banner',
     'birdhouse', 'cuckoo_clock', 'wall_clock', 'curtains_open', 'curtains_closed',
@@ -2453,9 +4144,13 @@ export function buildFurnitureMesh(
     }
   }
 
-  if (def.isLamp && lampOn && item.type !== 'floor_lamp' && item.type !== 'table_lamp') {
-    const light = new PointLight(0xffb86c, 1.5, 4.2, 1.5);
-    light.position.set(0, h * 0.65, 0);
+  if (def.isLamp && lampOn && !options?.omitLight && item.type !== 'floor_lamp' && item.type !== 'table_lamp') {
+    const isBrightCeiling = item.type === 'chandelier' || item.type === 'track_light';
+    const intensity = def.isCeiling ? (isBrightCeiling ? 9.5 : 7.5) : (item.type === 'tripod_lamp' ? 5.5 : 3.8);
+    const distance = def.isCeiling ? 11.5 : (item.type === 'tripod_lamp' ? 8.5 : 6.8);
+    const decay = def.isCeiling ? 1.15 : 1.2;
+    const light = new PointLight(0xffcf8e, intensity, distance, decay);
+    light.position.set(0, def.isCeiling ? -0.14 : h * 0.65, 0);
     group.add(light);
   }
 

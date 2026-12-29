@@ -130,8 +130,8 @@
   align-items: center;
   gap: 8px;
   height: 44px;
-  max-width: min(36vw, 320px);
-  padding: 4px 14px 4px 4px;
+  max-width: min(56vw, 500px);
+  padding: 4px;
   background: var(--hud-bg);
   -webkit-backdrop-filter: blur(14px) saturate(1.1);
   backdrop-filter: blur(14px) saturate(1.1);
@@ -162,6 +162,29 @@
 
 #editorHeader #back:hover {
   background: var(--hud-hover);
+}
+
+#editorHeader #enterWalk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 240, 214, 0.22);
+  background: rgba(255, 246, 229, 0.1);
+  color: var(--hud-oat);
+  font-size: 0.78rem;
+  font-weight: 660;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#editorHeader #enterWalk:hover {
+  background: var(--hud-hover);
+  border-color: rgba(243, 194, 135, 0.55);
 }
 
 #editorHeader > div {
@@ -849,10 +872,15 @@
 }
 
 #walkHud[data-pov-edit='true'] #walkMovePad,
-#walkHud[data-pov-edit='true'] #walkInventory,
 #walkHud[data-pov-edit='true'] #walkRightPad {
-  opacity: 0.45;
+  opacity: 0.35;
   pointer-events: none;
+}
+
+#walkHud[data-pov-edit='true'] #walkInventory {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
 }
 
 #walkTop #toggleWalkEdit[aria-pressed='true'] {

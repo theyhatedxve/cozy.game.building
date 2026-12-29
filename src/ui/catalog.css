@@ -213,6 +213,35 @@
   height: 24px;
 }
 
+#editor #catalogPanel .cat-active-head {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: rgba(18, 32, 26, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  color: #fff7ea;
+  font-size: 0.78rem;
+  font-weight: 720;
+  letter-spacing: 0.01em;
+}
+
+#editor #catalogPanel .cat-group-label {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(18, 32, 26, 0.56);
+  color: #f3c287;
+  font-size: 0.64rem;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 #editor #catalogPanel .cat-sticker.primary {
   background: #285844;
   border-color: #3b765d;

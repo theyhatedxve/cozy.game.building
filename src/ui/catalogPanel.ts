@@ -2,6 +2,7 @@ import {
   catalog, CATEGORIES, getCatalogItem,
   type CatalogId, type Category,
 } from '../furniture/catalog';
+import { CATALOG_GROUPS } from '../furniture/catalogGroups';
 import type { Room } from '../state/room';
 import { CATEGORY_ICONS, ITEM_ICONS, UI_ICONS } from './catalogIcons';
 
@@ -98,41 +99,7 @@ export function createCatalogPanel(callbacks: {
     itemsEl.replaceChildren();
 
     const q = query.trim().toLowerCase();
-    // When viewing a category (not searching), show the crisp back arrow sticker tile first.
-    if (!q) {
-      const backTile = document.createElement('button');
-      backTile.type = 'button';
-      backTile.className = 'cat-sticker cat-back-tile';
-      backTile.title = 'Back to categories';
-      backTile.setAttribute('aria-label', 'Back to categories');
-      backTile.innerHTML = UI_ICONS.back;
-      backTile.onclick = () => {
-        viewMode = 'categories';
-        searchWrap.hidden = true;
-        query = '';
-        searchInput.value = '';
-        panel.dataset.mode = 'categories';
-        renderCatalog();
-      };
-      itemsEl.append(backTile);
-    }
-
-    const entries = Object.values(catalog).filter(entry => {
-      if (q) {
-        return entry.label.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q);
-      }
-      return entry.category === activeCategory;
-    });
-
-    if (entries.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'cat-empty';
-      empty.textContent = 'No matching items';
-      itemsEl.append(empty);
-      return;
-    }
-
-    for (const entry of entries) {
+    const makeItemBtn = (entry: (typeof catalog)[CatalogId]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.catalog = entry.id;
@@ -141,7 +108,74 @@ export function createCatalogPanel(callbacks: {
       btn.setAttribute('aria-label', entry.label);
       btn.innerHTML = `${ITEM_ICONS[entry.id]}<span>${entry.label}</span>`;
       btn.onclick = () => callbacks.onPickCatalog(entry.id);
-      itemsEl.append(btn);
+      return btn;
+    };
+
+    if (q) {
+      const entries = Object.values(catalog).filter(entry =>
+        entry.label.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q),
+      );
+      if (entries.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'cat-empty';
+        empty.textContent = 'No matching items';
+        itemsEl.append(empty);
+        return;
+      }
+      for (const entry of entries) itemsEl.append(makeItemBtn(entry));
+      return;
+    }
+
+    // Category view: Back button + active category header + clean sub-group sections
+    const backTile = document.createElement('button');
+    backTile.type = 'button';
+    backTile.className = 'cat-sticker cat-back-tile';
+    backTile.title = 'Back to categories';
+    backTile.setAttribute('aria-label', 'Back to categories');
+    backTile.innerHTML = UI_ICONS.back;
+    backTile.onclick = () => {
+      viewMode = 'categories';
+      searchWrap.hidden = true;
+      query = '';
+      searchInput.value = '';
+      panel.dataset.mode = 'categories';
+      renderCatalog();
+    };
+    itemsEl.append(backTile);
+
+    const catInfo = CATEGORIES.find(c => c.id === activeCategory);
+    if (catInfo) {
+      const catHead = document.createElement('div');
+      catHead.className = 'cat-active-head';
+      catHead.textContent = catInfo.label;
+      itemsEl.append(catHead);
+    }
+
+    const groups = CATALOG_GROUPS[activeCategory] ?? [];
+    const seen = new Set<string>();
+    for (const group of groups) {
+      const validEntries = group.items
+        .map(id => catalog[id])
+        .filter((e): e is (typeof catalog)[CatalogId] => Boolean(e && e.category === activeCategory));
+      if (!validEntries.length) continue;
+      const heading = document.createElement('div');
+      heading.className = 'cat-group-label';
+      heading.textContent = group.label;
+      itemsEl.append(heading);
+      for (const entry of validEntries) {
+        seen.add(entry.id);
+        itemsEl.append(makeItemBtn(entry));
+      }
+    }
+
+    // Fallback for any item in this category not listed in CATALOG_GROUPS
+    const extras = Object.values(catalog).filter(e => e.category === activeCategory && !seen.has(e.id));
+    if (extras.length) {
+      const heading = document.createElement('div');
+      heading.className = 'cat-group-label';
+      heading.textContent = 'More';
+      itemsEl.append(heading);
+      for (const entry of extras) itemsEl.append(makeItemBtn(entry));
     }
   }
 

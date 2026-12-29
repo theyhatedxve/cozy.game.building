@@ -227,6 +227,7 @@
             <h1 id="title"></h1>
             <small id="saveStatus" role="status">Saved on device</small>
           </div>
+          <button type="button" id="enterWalk" title="Back to Walk Mode">Back to Walk Mode</button>
         </header>
 
         <div id="topActions" role="toolbar" aria-label="Build tools">
@@ -235,7 +236,6 @@
           <button type="button" id="undoBtn" aria-label="Undo" title="Undo" disabled>Undo</button>
           <button type="button" id="redoBtn" aria-label="Redo" title="Redo" disabled>Redo</button>
           <button type="button" id="gridToggle" aria-pressed="true" title="Toggle grid">Grid: On</button>
-          <button type="button" id="enterWalk" title="Walk mode">Walk</button>
           <button type="button" id="openCoop" title="Co-op">Co-op</button>
           <button type="button" id="openPhotoBuild" title="Photo mode">Photo</button>
           <button type="button" id="muteBuild" title="Sound">Sound: On</button>
@@ -269,9 +269,9 @@
 
       <section id="walkHud" aria-label="Walk controls" hidden>
         <div id="walkTop">
-          <button type="button" id="exitWalk">‹ Back to Build</button>
           <p id="walkNotice" role="status"></p>
           <div class="inlineGroup">
+            <button type="button" id="exitWalk">Build</button>
             <button type="button" id="toggleWalkEdit" aria-pressed="false">Edit items</button>
             <button type="button" id="openPhotoWalk">Photo</button>
             <button type="button" id="toggleView">View: Third person</button>
@@ -295,6 +295,7 @@
         <div id="walkInventory" role="toolbar" aria-label="Inventory"></div>
 
         <div id="walkRightPad">
+          <button type="button" id="walkConsume" hidden></button>
           <button type="button" id="walkAction" class="primary" hidden></button>
           <div class="inlineGroup" role="group" aria-label="Turn camera">
             <button type="button" id="lookLeft" aria-label="Turn left">↶</button>

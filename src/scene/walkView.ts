@@ -1,19 +1,35 @@
 import { backyardPlan } from '../state/backyard';
 import { balconyPlan } from '../state/balcony';
-import { CylinderGeometry, DirectionalLight, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene } from 'three';
+import { CylinderGeometry, DirectionalLight, Group, MathUtils, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { characterActions } from './characterActions';
 import { jumpHeight, type PreviewAction } from '../character/motion';
 import { createCharacter, type CharacterRig } from '../character/rig';
+import type { HeldItemId } from '../character/heldItem';
 import type { CameraViewMode, CharacterAppearance } from '../state/character';
 import { dividerCameraLimit } from '../state/divisionLayout';
 import { ROOM_HEIGHT } from '../state/placement';
+import { loadPreferences } from '../state/preferences';
 import type { Room } from '../state/room';
 import { planDimensions } from '../state/roomFloors';
 import type { ActivePose } from '../state/walk';
+import { prefersReducedMotion } from './viewPreferences';
+
+function wrapAngle(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
 
 export function createWalkController(scene: Scene, redraw: () => void) {
   const actions = characterActions(redraw);
-  const camera = new PerspectiveCamera(62, 16 / 9, 0.08, 160);
+  const camera = new PerspectiveCamera(62, 16 / 9, 0.04, 160);
+  const eyePos = new Vector3();
+  const smoothCamPos = new Vector3();
+  const smoothLookAt = new Vector3();
+  const desiredCamPos = new Vector3();
+  const desiredLookAt = new Vector3();
+  let camInitialized = false;
+  let lastCamMode: string | null = null;
+  let lastCamTime = 0;
+  let currentFov = 62;
   let rig: CharacterRig | null = null;
   let pedestal: Group | null = null;
 
@@ -25,6 +41,9 @@ export function createWalkController(scene: Scene, redraw: () => void) {
   function clearCharacter() {
     actions.stop();
     lastStep = -Infinity;
+    camInitialized = false;
+    lastCamMode = null;
+    currentFov = 62;
     preview = null;
     camera.fov = 62;
     camera.updateProjectionMatrix();
@@ -125,48 +144,102 @@ export function createWalkController(scene: Scene, redraw: () => void) {
     walkPhase: number,
   ) {
     if (!rig) return;
+    const now = performance.now();
+    const dt = lastCamTime ? Math.min(0.05, Math.max(0.001, (now - lastCamTime) / 1000)) : 0.016;
+    lastCamTime = now;
+    const reduced = prefersReducedMotion(loadPreferences().motion);
+
+    const bodyYaw = pose.bodyYaw ?? pose.facing;
     rig.root.position.set(pose.x, pose.y, pose.z);
-    rig.root.rotation.y = pose.kind === 'stand' ? actions.facing(pose.facing) : pose.facing;
+    rig.root.rotation.y = pose.kind === 'stand' ? actions.facing(bodyYaw) : bodyYaw;
     const jump = pose.kind === 'stand' ? pose.jump ?? 0 : 0;
     const lift = jumpHeight(jump);
-    const now = performance.now();
     if (walkPhase) {
       lastStride = pose.climbing ? pose.stairPhase ?? walkPhase : walkPhase;
       lastStep = now;
     }
     const blend = Math.max(0, 1 - (now - lastStep) / 140);
     const reach = pose.kind === 'stand' && !jump ? actions.reach : 0;
-    rig.setPose(pose.kind, lastStride, reach, pose.running && !pose.climbing, jump, blend, pose.climbing);
-    rig.root.visible = mode !== 'first';
+    const isFirst = mode === 'first';
+    rig.setFirstPerson(isFirst);
+
+    // Head-only look yaw: when panning while standing still, only the head turns toward the camera's look direction.
+    // If orbiting all the way around to the front (|diff| > 1.35 rad), smoothly ease head back to natural forward.
+    const rawDiff = wrapAngle(pose.facing - bodyYaw);
+    let headYaw = 0;
+    if (pose.kind === 'stand' && !pose.climbing && reach < 0.1) {
+      if (Math.abs(rawDiff) <= 1.25) {
+        headYaw = rawDiff;
+      } else {
+        const backFade = 1 - MathUtils.smoothstep(Math.abs(rawDiff), 1.25, 2.05);
+        headYaw = Math.sign(rawDiff) * 1.1 * backFade;
+      }
+    }
+
+    rig.setPose(
+      pose.kind,
+      lastStride,
+      reach,
+      pose.running && !pose.climbing,
+      jump,
+      blend,
+      pose.climbing,
+      actions.consume,
+      headYaw,
+      pose.turnBank ?? 0,
+      actions.consumeCycle,
+      pose.kind === 'stand' && !jump ? actions.bend : 0,
+      pose.kind === 'stand' && !jump ? actions.wash : 0,
+      actions.washCycle,
+    );
+    rig.root.visible = true;
     if (mode === 'diorama') return;
 
     const clampedPitch = Math.max(-1.05, Math.min(1.05, pitch));
-    const fx = Math.sin(pose.facing) * Math.cos(clampedPitch);
-    const fy = Math.sin(clampedPitch);
-    const fz = Math.cos(pose.facing) * Math.cos(clampedPitch);
+    if (lastCamMode !== mode) {
+      camInitialized = false;
+      lastCamMode = mode;
+    }
 
-    if (mode === 'first') {
-      const eyeY = pose.kind === 'stand'
-        ? pose.y + 1.48 + lift
-        : pose.kind === 'sit'
-          ? pose.y + 0.68
-          : pose.y + 0.36;
-      camera.position.set(pose.x, eyeY, pose.z);
-      camera.lookAt(pose.x + fx, eyeY + fy, pose.z + fz);
+    if (isFirst) {
+      if (Math.abs(currentFov - 62) > 0.05) {
+        currentFov = 62;
+        camera.fov = 62;
+        camera.updateProjectionMatrix();
+      }
+      // Follow the character's animated eyeSocket so leaning forward (pouring/using appliances), sitting, jumping & walking
+      // naturally move the camera with the body and never clip into the neck or shoulders!
+      rig.getEyeWorldPosition(eyePos);
+      const workPitch = Math.max(-1.05, Math.min(1.05, clampedPitch - reach * 0.22));
+      const wfx = Math.sin(pose.facing) * Math.cos(workPitch);
+      const wfy = Math.sin(workPitch);
+      const wfz = Math.cos(pose.facing) * Math.cos(workPitch);
+      camera.position.copy(eyePos);
+      camera.lookAt(eyePos.x + wfx, eyePos.y + wfy, eyePos.z + wfz);
       return;
+    }
+
+    // Dynamic run momentum: subtle FOV & pull-back expansion when running (disabled under reduced motion)
+    const isMoving = blend > 0.05 && pose.kind === 'stand' && !pose.climbing;
+    const targetFov = (!reduced && isMoving && pose.running) ? 67 : 62;
+    const nextFov = reduced ? targetFov : MathUtils.lerp(currentFov, targetFov, 1 - Math.exp(-dt * 6));
+    if (Math.abs(nextFov - currentFov) > 0.01) {
+      currentFov = nextFov;
+      camera.fov = currentFov;
+      camera.updateProjectionMatrix();
     }
 
     // Third-person camera trails behind facing and shortens arm near walls.
     const pivotY = pose.y + (pose.kind === 'stand' ? 1.24 + lift * 0.48 : 0.52);
     if (pose.climbing) {
-      // Stay in the stairwell rather than clamping to the departure floor's ceiling.
       const arm = room.stairs?.style === 'spiral' ? 0.68 : 1.14;
       const tilt = Math.max(-0.18, Math.min(0.48, 0.3 - pitch * 0.55));
       camera.position.set(pose.x - Math.sin(pose.facing) * arm, pivotY + tilt, pose.z - Math.cos(pose.facing) * arm);
       camera.lookAt(pose.x, pivotY - 0.14, pose.z);
+      camInitialized = false;
       return;
     }
-    const desiredArm = 2.15;
+    const desiredArm = (!reduced && isMoving && pose.running) ? 2.42 : 2.15;
     const backPitch = Math.max(-0.45, Math.min(0.75, -clampedPitch * 0.7 + 0.25));
     const dx = -Math.sin(pose.facing) * Math.cos(backPitch) * desiredArm;
     const dy = Math.sin(backPitch) * desiredArm;
@@ -188,8 +261,11 @@ export function createWalkController(scene: Scene, redraw: () => void) {
       const deck = balconyPlan(room) ?? backyardPlan(room);
       if (deck) {
         const distance = (deck.x - pose.x) * deck.sin + (deck.z - pose.z) * deck.cos;
+        const along = (pose.x - deck.x) * deck.cos - (pose.z - deck.z) * deck.sin;
         const towardWall = dx * deck.sin + dz * deck.cos;
-        if (towardWall > 0) t = Math.min(t, (distance - 0.26) / towardWall);
+        if (distance > 0.05 && Math.abs(along) <= deck.width / 2 + 0.5 && towardWall > 0) {
+          t = Math.min(t, Math.max(0.28, (distance - 0.26) / towardWall));
+        }
       }
     }
     if (dy < -1e-4) t = Math.min(t, (0.22 - pivotY) / dy);
@@ -199,8 +275,24 @@ export function createWalkController(scene: Scene, redraw: () => void) {
     // Avoid looking through the avatar when the camera is pinned to a wall.
     rig.root.visible = t > 0.23;
 
-    camera.position.set(pose.x + dx * t, pivotY + dy * t, pose.z + dz * t);
-    camera.lookAt(pose.x, pivotY, pose.z);
+    // Subtle directional lead in front of the character's walking direction
+    const lead = (!reduced && isMoving) ? (pose.running ? 0.22 : 0.12) * blend : 0;
+    desiredCamPos.set(pose.x + dx * t, pivotY + dy * t, pose.z + dz * t);
+    desiredLookAt.set(pose.x + Math.sin(bodyYaw) * lead, pivotY, pose.z + Math.cos(bodyYaw) * lead);
+
+    if (!camInitialized || reduced || t < 0.4) {
+      smoothCamPos.copy(desiredCamPos);
+      smoothLookAt.copy(desiredLookAt);
+      camInitialized = true;
+    } else {
+      const posAlpha = 1 - Math.exp(-dt * 11);
+      const lookAlpha = 1 - Math.exp(-dt * 14);
+      smoothCamPos.lerp(desiredCamPos, posAlpha);
+      smoothLookAt.lerp(desiredLookAt, lookAlpha);
+    }
+
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
   }
 
   return {
@@ -214,6 +306,11 @@ export function createWalkController(scene: Scene, redraw: () => void) {
     },
     playPlacement(item: Group) { actions.place(item, rig); },
     reachTarget(wx: number, wz: number) { actions.reachAt(wx, wz, rig); },
+    kneelTarget(wx: number, wz: number) { actions.kneelAt(wx, wz, rig); },
+    washAt(wx: number, wz: number, onDone?: () => void, durationMs?: number) { actions.washAt(wx, wz, rig, onDone, durationMs); },
+    useAppliance(wx: number, wz: number, durationMs?: number) { actions.useAppliance(wx, wz, rig, durationMs); },
+    holdItem(id: HeldItemId | null) { rig?.holdItem(id); redraw(); },
+    consumeHeld(onDone?: () => void) { actions.consumeHeld(rig, onDone); },
     clearCharacter,
   };
 }

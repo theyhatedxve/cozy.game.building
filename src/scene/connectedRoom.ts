@@ -40,7 +40,9 @@ export function createConnectedRoom(room: Room) {
         const x = eye.x - model.position.x;
         const z = eye.z - model.position.z;
         const visible = [z > -depth / 2, x > -width / 2, z < depth / 2, x < width / 2];
-        const changed = walls.some((wall, i) => wall.visible !== visible[i]);
+        const roofHidden = floor.roofGroup ? floor.roofGroup.visible : false;
+        if (floor.roofGroup) floor.roofGroup.visible = false;
+        const changed = roofHidden || walls.some((wall, i) => wall.visible !== visible[i]);
         if (changed) walls.forEach((wall, i) => { wall.visible = visible[i]; });
         return changed;
       }

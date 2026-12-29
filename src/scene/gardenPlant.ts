@@ -3,7 +3,11 @@ import {
   MeshStandardMaterial, RepeatWrapping, SRGBColorSpace,
 } from 'three';
 
+const cachedSoil: Partial<Record<'dry' | 'wet', CanvasTexture>> = {};
+
 export function soilTexture(watered: boolean): CanvasTexture {
+  const key = watered ? 'wet' : 'dry';
+  if (cachedSoil[key]) return cachedSoil[key]!;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
@@ -27,6 +31,7 @@ export function soilTexture(watered: boolean): CanvasTexture {
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.repeat.set(1.2, 1.2);
+  cachedSoil[key] = tex;
   return tex;
 }
 

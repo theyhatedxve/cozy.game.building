@@ -41,9 +41,13 @@ test('Backyard: Build Mode design editor and Walk Mode plant, water, harvest loo
     await signUpAndConfirm(page);
     await login(page, 'first');
 
-    // Create a small room (8 x 6 m; back wall is at z = -3.0, front wall is at z = +3.0)
+    // Create a small room: Walk Mode is now the default when entering a room!
     await page.click('#new');
     await page.click('[data-space-type="room"]');
+    await page.waitForSelector('#walkHud');
+
+    // Switch to Build Mode to design the backyard and place a Garden Pot
+    await page.click('#exitWalk');
     await page.waitForSelector('#edit');
 
     // Open Backyard design editor in Build Mode
@@ -126,6 +130,30 @@ test('Backyard: Build Mode design editor and Walk Mode plant, water, harvest loo
     // Exit Walk Mode back to Build Mode and verify the Catalog panel is still visible!
     await page.click('#exitWalk');
     await page.waitForSelector('#catalogPanel', { state: 'visible' });
+
+    // Re-enter Walk Mode: character must stay right where it left off in the backyard!
+    await page.click('#enterWalk');
+    await page.waitForSelector('#walkHud');
+    assert.notEqual((await page.textContent('#walkNotice'))?.trim(), 'Moved to nearest clear floor.');
+    assert.equal((await page.textContent('#walkAction'))?.trim(), 'Plant');
+
+    // In Walk Mode POV Edit, picking a new Garden Plot spawns it right in front of the character
+    await page.click('#toggleWalkEdit');
+    await page.getByRole('tab', { name: 'Plants' }).click();
+    await page.click('[data-catalog="garden_plot"]');
+    await page.click('#confirmPlace');
+
+    // Store the placed Garden Plot into Inventory / Backpack without dragging it!
+    await page.click('#storeItem');
+    await page.click('#toggleWalkEdit');
+
+    // Open the three-dot Backpack Storage dialog, select the stored Garden Plot, and Place it in front!
+    await page.click('#openBackpack');
+    await page.waitForSelector('#backpackDialog[open]');
+    await page.locator('#backpackDialog .bp-slot[aria-label*="Garden Plot"]').click();
+    await page.click('#bpPlaceBtn');
+    await page.waitForSelector('#backpackDialog', { state: 'hidden' });
+    await page.getByText('Placed Garden Plot', { exact: true }).waitFor();
 
     assert.deepEqual(errors, []);
   } finally {

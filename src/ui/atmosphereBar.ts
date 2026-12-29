@@ -183,6 +183,7 @@ export function createAtmosphereBar(options: {
     const room = options.getRoom();
     if (!room) return;
     const cur = room.backyard ?? defaultBackyard();
+    const curDoorPos = cur.doorPosition ?? 50;
 
     byDialog.innerHTML = `
       <div class="sf-card">
@@ -242,6 +243,10 @@ export function createAtmosphereBar(options: {
                 </select>
               </label>
             </div>
+            <label class="sf-field">
+              <span class="sf-slider-label">Door position along backyard <strong id="byDoorPosReadout">${curDoorPos}%</strong></span>
+              <input id="byDoorPosRange" type="range" min="0" max="100" step="5" value="${curDoorPos}" />
+            </label>
           </div>
         </div>
         <footer class="sf-foot">
@@ -255,6 +260,8 @@ export function createAtmosphereBar(options: {
     const sizeSel = byDialog.querySelector<HTMLSelectElement>('#bySizeSelect')!;
     const groundSel = byDialog.querySelector<HTMLSelectElement>('#byGroundSelect')!;
     const fenceSel = byDialog.querySelector<HTMLSelectElement>('#byFenceSelect')!;
+    const doorPosRange = byDialog.querySelector<HTMLInputElement>('#byDoorPosRange')!;
+    const doorPosReadout = byDialog.querySelector<HTMLElement>('#byDoorPosReadout')!;
     const fieldsWrap = byDialog.querySelector<HTMLElement>('.sf-balcony-fields')!;
 
     enabledSel.value = cur.enabled ? 'on' : 'off';
@@ -266,6 +273,7 @@ export function createAtmosphereBar(options: {
     function commitBackyard() {
       const enabled = enabledSel.value === 'on';
       fieldsWrap.hidden = !enabled;
+      doorPosReadout.textContent = `${doorPosRange.value}%`;
       options.onApply({
         backyard: {
           enabled,
@@ -273,6 +281,7 @@ export function createAtmosphereBar(options: {
           size: sizeSel.value as BackyardSize,
           ground: groundSel.value as BackyardGround,
           fence: fenceSel.value as BackyardFence,
+          doorPosition: Number(doorPosRange.value),
         },
       }, 'Customize backyard');
       syncDock();
@@ -281,6 +290,10 @@ export function createAtmosphereBar(options: {
     for (const sel of [enabledSel, wallSel, sizeSel, groundSel, fenceSel]) {
       sel.onchange = () => { playSfx('click'); commitBackyard(); };
     }
+    doorPosRange.oninput = () => {
+      doorPosReadout.textContent = `${doorPosRange.value}%`;
+      commitBackyard();
+    };
     byDialog.querySelector<HTMLButtonElement>('.sf-close')!.onclick = () => { playSfx('click'); byDialog.close(); };
     byDialog.querySelector<HTMLButtonElement>('.sf-done')!.onclick = () => { playSfx('click'); byDialog.close(); };
   }

@@ -7,6 +7,7 @@ import { sameDivisions } from '../state/roomDivisions';
 import { windowCutoutSignature } from '../state/windowCutouts';
 import { createRenderer, prefersReducedMotion, viewPreferences } from './viewPreferences';
 import { loadPreferences } from '../state/preferences';
+import type { HeldItemId } from '../character/heldItem';
 import type { Room } from '../state/room';
 import { activeUpperLayout, hasUpperFloor, upperFloorLayout, upperPlanOffset, type RoomFloor } from '../state/roomFloors';
 import { FLOOR_RISE } from '../state/stairs';
@@ -139,11 +140,16 @@ export function showRoom(canvas: HTMLCanvasElement) {
       hasUpperFloor(currentRoom) !== hasUpperFloor(room) || upperFloorLayout(currentRoom) !== upperFloorLayout(room) ||
       (hasUpperFloor(room) && !sameStairSettings(currentRoom.stairs, room.stairs)) ||
       !sameBackyard(currentRoom.backyard, room.backyard);
+    const bgChanged = changed ||
+      currentRoom?.background !== room.background ||
+      currentRoom?.backgroundColor !== room.backgroundColor;
     currentRoom = room;
     if (!layers.shell) return;
     if (changed) showShell(room);
-    backdrop.show(room);
-    setWindowTheme(room?.background, room?.backgroundColor);
+    if (bgChanged) {
+      backdrop.show(room);
+      setWindowTheme(room?.background, room?.backgroundColor);
+    }
     if (changed || canvas.dataset.mood !== room.lighting) applyMood(room.lighting);
     layers.showItems(room, photoTextures, state);
     renderer.shadowMap.needsUpdate = true;
@@ -304,6 +310,11 @@ export function showRoom(canvas: HTMLCanvasElement) {
       if (item) walk.playPlacement(item);
     },
     reachDoor(wx: number, wz: number) { walk.reachTarget(wx, wz); },
+    kneelAt(wx: number, wz: number) { walk.kneelTarget(wx, wz); },
+    washAt(wx: number, wz: number, onDone?: () => void, durationMs?: number) { walk.washAt(wx, wz, onDone, durationMs); },
+    useAppliance(wx: number, wz: number, durationMs?: number) { walk.useAppliance(wx, wz, durationMs); },
+    holdItem(id: HeldItemId | null) { walk.holdItem(id); },
+    consumeHeld(onDone?: () => void) { walk.consumeHeld(onDone); },
     redrawDoor: redrawCharacter,
     onRender(fn: (() => void) | null) { if (fn) renderListeners.add(fn); },
     setBuildCallbacks(cb: BuildPointerCallbacks | null) { buildCallbacks = cb; },

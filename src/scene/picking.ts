@@ -1,11 +1,12 @@
 import { backyardPlan, inBackyard } from '../state/backyard';
 import { balconyPlan, onDeck } from '../state/balcony';
-import { Group, Mesh, Raycaster, Vector2, type Camera } from 'three';
+import { Group, Mesh, Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { getCatalogItem } from '../furniture/catalog';
-import { ROOM_HEIGHT, snapValue, supportFrame, worldToLocal } from '../state/placement';
+import { ceilingMountY, ROOM_HEIGHT, snapFloorFlush, snapValue, supportFrame, worldToLocal } from '../state/placement';
 import type { Room, RoomItem, Support, WallIndex } from '../state/room';
 import { planDimensions, planWall } from '../state/roomFloors';
+import { isDoorType } from '../state/windowCutouts';
 
 export interface BuildPointerCallbacks {
   onTapItem(itemId: string | null): void;
@@ -29,6 +30,8 @@ export interface PickingTargets {
 
 const raycaster = new Raycaster();
 const ndc = new Vector2();
+const ceilingPlane = new Plane(new Vector3(0, -1, 0), ROOM_HEIGHT);
+const ceilingHit = new Vector3();
 
 function setNdc(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
   const rect = canvas.getBoundingClientRect();
@@ -92,8 +95,9 @@ function projectOntoSupport(
     const wallLen = planWall(room, wall)?.length ?? 0;
     const maxU = Math.max(0, wallLen / 2 - def.width / 2 - 0.03);
     const u = Math.max(-maxU, Math.min(maxU, snapValue(lx, grid)));
+    const isDoor = isDoorType(candidate.type) || candidate.type === 'door_archway';
     const rawY = snapValue(ly - def.height / 2, grid);
-    const y = Math.max(0.15, Math.min(ROOM_HEIGHT - def.height - 0.07, rawY));
+    const y = isDoor ? 0 : Math.max(0.15, Math.min(ROOM_HEIGHT - def.height - 0.07, rawY));
     return { support: { kind: 'wall', wall }, position: [u, y, 0] };
   }
 
@@ -115,6 +119,12 @@ function projectOntoSupport(
   }
 
   if (def.supports.includes('floor')) {
+    if (def.isCeiling) {
+      const mountY = ceilingMountY(def, candidate.scale ?? 1);
+      if (!raycaster.ray.intersectPlane(ceilingPlane, ceilingHit)) return null;
+      const [x, z] = snapFloorFlush(room, candidate, ceilingHit.x, ceilingHit.z, grid);
+      return { support: { kind: 'floor' }, position: [x, mountY, z] };
+    }
     const hit = raycaster.intersectObject(floorMesh, true)[0];
     if (!hit) return null;
     const deck = balconyPlan(room);
@@ -125,8 +135,7 @@ function projectOntoSupport(
     if (yard && inBackyard(yard, hit.point.x, hit.point.z, 0)) {
       return { support: { kind: 'floor' }, position: [snapValue(hit.point.x, grid), 0, snapValue(hit.point.z, grid)] };
     }
-    const x = Math.max(-roomW / 2 + 0.1, Math.min(roomW / 2 - 0.1, snapValue(hit.point.x, grid)));
-    const z = Math.max(-roomD / 2 + 0.1, Math.min(roomD / 2 - 0.1, snapValue(hit.point.z, grid)));
+    const [x, z] = snapFloorFlush(room, candidate, hit.point.x, hit.point.z, grid);
     return { support: { kind: 'floor' }, position: [x, 0, z] };
   }
   return null;
@@ -142,6 +151,20 @@ export function bindBuildPointer(
   let restoreControls = false;
   let downPos: [number, number] | null = null;
   let activePointerId: number | null = null;
+  let pendingMove: { x: number; y: number } | null = null;
+  let moveRaf = 0;
+
+  function flushMove() {
+    moveRaf = 0;
+    if (!draggingHandle || !pendingMove) return;
+    const { x, y } = pendingMove;
+    pendingMove = null;
+    const { callbacks, targets } = getContext();
+    const candidate = callbacks?.getCandidate();
+    if (!callbacks || !targets || !candidate) return;
+    const hit = projectOntoSupport(canvas, getCamera(), targets, candidate, callbacks.isGridOn(), x, y);
+    if (hit) callbacks.onProjectSupport(hit);
+  }
 
   canvas.addEventListener('pointerdown', event => {
     const { active, callbacks, targets } = getContext();
@@ -165,16 +188,15 @@ export function bindBuildPointer(
 
   canvas.addEventListener('pointermove', event => {
     if (!draggingHandle || event.pointerId !== activePointerId) return;
-    const { callbacks, targets } = getContext();
-    const candidate = callbacks?.getCandidate();
-    if (!callbacks || !targets || !candidate) return;
-    const hit = projectOntoSupport(canvas, getCamera(), targets, candidate, callbacks.isGridOn(), event.clientX, event.clientY);
-    if (hit) callbacks.onProjectSupport(hit);
+    pendingMove = { x: event.clientX, y: event.clientY };
+    if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
   });
 
   canvas.addEventListener('pointerup', event => {
     const { active, callbacks, targets } = getContext();
     if (draggingHandle && event.pointerId === activePointerId) {
+      if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+      flushMove();
       draggingHandle = false;
       activePointerId = null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);

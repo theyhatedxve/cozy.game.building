@@ -72,7 +72,7 @@ export function addBackyard(
   facade: BufferGeometry,
   wallColor: string,
 ) {
-  const { frame, width, depth, door, x, z, settings } = backyard;
+  const { frame, width, depth, door, x, z, doorCenter, settings } = backyard;
 
   const doorway = new Group();
   doorway.name = 'Backyard';
@@ -81,6 +81,7 @@ export function addBackyard(
   model.add(doorway);
 
   const entrance = buildFurnitureMesh(door);
+  entrance.position.x = doorCenter;
   doorway.add(entrance);
 
   const exterior = new Mesh(facade, new MeshStandardMaterial({
@@ -124,7 +125,7 @@ export function addBackyard(
   for (let i = 0; i < 2; i++) {
     const step = new Mesh(cube, stoneMat);
     step.scale.set(0.92, 0.03, 0.42);
-    step.position.set(0, 0.016, -(0.34 + i * 0.54));
+    step.position.set(doorCenter, 0.016, -(0.34 + i * 0.54));
     step.receiveShadow = true;
     yard.add(step);
   }

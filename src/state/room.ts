@@ -38,6 +38,12 @@ export type Support =
   | { kind: 'wall'; wall: WallIndex }
   | { kind: 'surface'; itemId: string; surface: string };
 
+export interface StoredCabinetItem {
+  itemId: string;
+  label: string;
+  count: number;
+}
+
 export interface RoomItem {
   id: string;
   type: CatalogId;
@@ -52,6 +58,9 @@ export interface RoomItem {
   hidden?: boolean;
   plantStage?: PlotStage;
   plantWatered?: boolean;
+  linkedLightIds?: string[];
+  storedItems?: StoredCabinetItem[];
+  hungClothes?: ('wet' | 'dry')[];
 }
 
 export interface Room {
@@ -132,6 +141,9 @@ function validItems(items: unknown): items is RoomItem[] {
     if (item.hidden !== undefined && typeof item.hidden !== 'boolean') return false;
     if (item.plantStage !== undefined && !PLOT_STAGES.includes(item.plantStage)) return false;
     if (item.plantWatered !== undefined && typeof item.plantWatered !== 'boolean') return false;
+    if (item.linkedLightIds !== undefined && (!Array.isArray(item.linkedLightIds) || !item.linkedLightIds.every(id => typeof id === 'string' && id.length > 0))) return false;
+    if (item.storedItems !== undefined && (!Array.isArray(item.storedItems) || !item.storedItems.every(s => s && typeof s.itemId === 'string' && typeof s.label === 'string' && typeof s.count === 'number' && s.count > 0))) return false;
+    if (item.hungClothes !== undefined && (!Array.isArray(item.hungClothes) || !item.hungClothes.every(c => c === 'wet' || c === 'dry'))) return false;
     const sup = item.support;
     if (!sup || typeof sup !== 'object') return false;
     if (sup.kind === 'floor') {

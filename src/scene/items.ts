@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, CylinderGeometry, EdgesGeometry, Group,
-  InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry,
+  InstancedMesh, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry,
   RingGeometry, SRGBColorSpace, Texture,
 } from 'three';
 import { getCatalogItem } from '../furniture/catalog';
@@ -15,6 +15,9 @@ export interface PreviewState {
 
 export function disposeGroup(group: Group) {
   group.traverse(obj => {
+    if (obj.userData?.isReflector && typeof (obj as { dispose?: () => void }).dispose === 'function') {
+      (obj as { dispose: () => void }).dispose();
+    }
     if (obj instanceof InstancedMesh) obj.dispose();
     if (obj instanceof Mesh || obj instanceof LineSegments) {
       obj.geometry.dispose();
@@ -62,9 +65,9 @@ function buildOverlay(item: RoomItem, mode: 'selected' | 'valid' | 'invalid'): G
   pad.position.set(0, 0.008, zCenter);
   overlay.add(pad);
 
-  // Move Handle above the item so touch dragging preserves OrbitControls elsewhere.
+  // Move Handle above floor items (or just below ceiling items so it stays visible from underneath).
   const handleGroup = new Group();
-  const handleY = Math.min(ROOM_HEIGHT - 0.15, def.height + 0.18);
+  const handleY = def.isCeiling ? -0.14 : Math.min(ROOM_HEIGHT - 0.15, def.height + 0.18);
   handleGroup.position.set(0, handleY, zCenter);
 
   const disc = new Mesh(
@@ -111,14 +114,22 @@ export function buildItemsLayer(
   textures: Map<string, Texture>,
   selectedId: string | null,
   preview: PreviewState | null,
+  omitAllLights = false,
 ) {
   const root = new Group();
   const itemMeshes: Group[] = [];
+  const itemGroups = new Map<string, { item: RoomItem; group: Group }>();
   const surfaceTargets: Mesh[] = [];
   const wallBound: { group: Group; wall: WallIndex }[] = [];
+  let previewGroup: Group | null = null;
+  let previewOverlay: Group | null = null;
+  let previewValidState: boolean | null = preview ? preview.valid : null;
+  let selectedOverlay: Group | null = null;
+  let currentSelectedId: string | null = selectedId;
 
+  const existingIds = new Set(room.items.map(i => i.id));
   const activeItems = preview
-    ? (room.items.some(i => i.id === preview.item.id)
+    ? (existingIds.has(preview.item.id)
       ? room.items.map(i => (i.id === preview.item.id ? preview.item : i))
       : [...room.items, preview.item])
     : room.items;
@@ -130,17 +141,29 @@ export function buildItemsLayer(
     const def = getCatalogItem(item.type);
     if (!pose || !def) continue;
     const isPreview = preview?.item.id === item.id;
+    const isNewPreview = isPreview && !existingIds.has(item.id);
     const tex = item.photoId ? textures.get(item.photoId) ?? null : null;
-    const meshGroup = buildFurnitureMesh(item, tex, room.lighting);
+    const meshGroup = buildFurnitureMesh(item, tex, room.lighting, { omitLight: omitAllLights || isNewPreview });
     meshGroup.position.set(pose.x, pose.y, pose.z);
     meshGroup.rotation.y = pose.yaw;
     meshGroup.scale.setScalar(item.scale ?? 1);
+    const previewMatCache = isPreview ? new Map<Material, Material>() : null;
     meshGroup.traverse(child => {
       child.userData.itemId = item.id;
-      if (isPreview && child instanceof Mesh && child.material) {
-        child.material = child.material.clone();
-        child.material.transparent = true;
-        child.material.opacity = 0.78;
+      if (previewMatCache && child instanceof Mesh && child.material) {
+        const cloneMat = (m: Material) => {
+          let cloned = previewMatCache.get(m);
+          if (!cloned) {
+            cloned = m.clone();
+            cloned.transparent = true;
+            cloned.opacity = 0.78;
+            previewMatCache.set(m, cloned);
+          }
+          return cloned;
+        };
+        child.material = Array.isArray(child.material)
+          ? child.material.map(cloneMat)
+          : cloneMat(child.material);
       }
     });
 
@@ -161,8 +184,14 @@ export function buildItemsLayer(
       }
     }
 
-    if (isPreview) meshGroup.add(buildOverlay(item, preview.valid ? 'valid' : 'invalid'));
-    else if (selectedId === item.id) meshGroup.add(buildOverlay(item, 'selected'));
+    if (isPreview) {
+      previewOverlay = buildOverlay(item, preview.valid ? 'valid' : 'invalid');
+      meshGroup.add(previewOverlay);
+      previewGroup = meshGroup;
+    } else if (selectedId === item.id) {
+      selectedOverlay = buildOverlay(item, 'selected');
+      meshGroup.add(selectedOverlay);
+    }
 
     const wallIdx = rootWallOf(activeItems, item);
     if (wallIdx !== null) {
@@ -181,7 +210,10 @@ export function buildItemsLayer(
       });
     }
     root.add(meshGroup);
-    if (!isPreview) itemMeshes.push(meshGroup);
+    if (!isPreview) {
+      itemMeshes.push(meshGroup);
+      itemGroups.set(item.id, { item, group: meshGroup });
+    }
   }
 
   function syncCutaway() {
@@ -190,5 +222,50 @@ export function buildItemsLayer(
     }
   }
 
-  return { root, itemMeshes, surfaceTargets, syncCutaway };
+  function movePreview(nextRoom: Room, nextItem: RoomItem, valid?: boolean): boolean {
+    if (!previewGroup) return false;
+    const pose = itemWorldPose(nextRoom, nextItem, [...nextRoom.items, nextItem]);
+    if (!pose) return false;
+    previewGroup.position.set(pose.x, pose.y, pose.z);
+    previewGroup.rotation.y = pose.yaw;
+    previewGroup.scale.setScalar(nextItem.scale ?? 1);
+    if (typeof valid === 'boolean' && valid !== previewValidState && previewOverlay) {
+      previewValidState = valid;
+      const tint = valid ? 0x285844 : 0x94382c;
+      const discTint = valid ? 0xf2bb84 : 0x94382c;
+      previewOverlay.traverse(obj => {
+        if (obj instanceof LineSegments && obj.material instanceof LineBasicMaterial) {
+          obj.material.color.setHex(tint);
+        } else if (obj instanceof Mesh && obj.material instanceof MeshBasicMaterial) {
+          if (obj.userData.isMoveHandle) {
+            if (obj.geometry instanceof CylinderGeometry) obj.material.color.setHex(discTint);
+          } else {
+            obj.material.color.setHex(tint);
+          }
+        }
+      });
+    }
+    return true;
+  }
+
+  function setSelected(nextSelectedId: string | null): boolean {
+    if (currentSelectedId === nextSelectedId) return true;
+    const prevEntry = currentSelectedId ? itemGroups.get(currentSelectedId) : undefined;
+    const nextEntry = nextSelectedId ? itemGroups.get(nextSelectedId) : undefined;
+    if (prevEntry?.item.hidden || nextEntry?.item.hidden) return false;
+    if (nextSelectedId && !nextEntry) return false;
+    if (selectedOverlay) {
+      selectedOverlay.removeFromParent();
+      disposeGroup(selectedOverlay);
+      selectedOverlay = null;
+    }
+    if (nextEntry) {
+      selectedOverlay = buildOverlay(nextEntry.item, 'selected');
+      nextEntry.group.add(selectedOverlay);
+    }
+    currentSelectedId = nextSelectedId;
+    return true;
+  }
+
+  return { root, itemMeshes, surfaceTargets, syncCutaway, movePreview, setSelected };
 }

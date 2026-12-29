@@ -1,3 +1,5 @@
+import { applianceActionLabel, isApplianceType, type ApplianceKind } from '../scene/applianceEffects';
+import { isStorageFurnitureType } from '../scene/storageEffects';
 import { backyardPlan, backyardPlotAction } from './backyard';
 import { balconyPlan, onDeck } from './balcony';
 import { getCatalogItem, type SpotDef } from '../furniture/catalog';
@@ -5,10 +7,10 @@ import { dividerBoxes, divisionLayout, doorDirection } from './divisionLayout';
 import type { Room, RoomItem, WallIndex } from './room';
 import { sameDivisions } from './roomDivisions';
 import { activeUpperLayout, BALCONY_EDGE, hasUpperFloor, planDimensions, planWall, roomOnFloor, upperFloorLayout, type RoomFloor } from './roomFloors';
-import { itemWorldBox, itemWorldPose, localToWorld, type WorldBox } from './placement';
+import { itemWorldBoxes, itemWorldPose, localToWorld, type WorldBox } from './placement';
 import { stairObstacle } from './stairs';
 import { sameStairSettings } from './stairSettings';
-import { isDoorType } from './windowCutouts';
+import { isDoorType, isOpenableWindowType } from './windowCutouts';
 
 export const JUMP_MS = 820;
 // Radians per metre at the game's walking and running speeds.
@@ -17,7 +19,40 @@ export const RUN_STRIDE = 3.2;
 export const PLAYER_RADIUS = 0.28;
 const PLAYER_HEIGHT = 1.68;
 const REACH_DIST = 1.45;
-const OUTDOOR_MARGIN = 14;
+
+// Keep outdoor walking well inside the clear landscape before the fog wall
+// and stop before the shoreline water on beach (+X) and lake (-Z) scenes.
+export function outdoorBounds(room: Room, width: number, depth: number) {
+  const halfW = width / 2;
+  const halfD = depth / 2;
+  const bg = room.background ?? 'studio';
+  const margin = bg === 'studio' || bg === 'solid'
+    ? 2.2
+    : bg === 'city'
+      ? 8.5
+      : 6.2;
+
+  let minX = -(halfW + margin);
+  let maxX = halfW + margin;
+  let minZ = -(halfD + margin);
+  let maxZ = halfD + margin;
+
+  // Prevent walking into the sea (beach +X) or lake water (lake -Z)
+  if (bg === 'beach') maxX = Math.min(maxX, halfW + 1.35);
+  if (bg === 'lake') minZ = Math.max(minZ, -(halfD + 1.35));
+
+  // Always allow walking throughout an enabled backyard
+  const backyard = backyardPlan(room, [width, depth]);
+  if (backyard) {
+    const reach = backyard.edge - PLAYER_RADIUS - 0.12;
+    if (backyard.wall === 0) minZ = Math.min(minZ, -(halfD + reach));
+    else if (backyard.wall === 1) minX = Math.min(minX, -(halfW + reach));
+    else if (backyard.wall === 2) maxZ = Math.max(maxZ, halfD + reach);
+    else if (backyard.wall === 3) maxX = Math.max(maxX, halfW + reach);
+  }
+
+  return { minX, maxX, minZ, maxZ };
+}
 
 export interface ActivePose {
   kind: 'stand' | 'sit' | 'lie';
@@ -27,6 +62,8 @@ export interface ActivePose {
   y: number;
   z: number;
   facing: number;
+  bodyYaw?: number;
+  turnBank?: number;
   floor?: RoomFloor;
   running?: boolean;
   jump?: number;
@@ -35,7 +72,7 @@ export interface ActivePose {
 }
 
 interface FurniturePrompt {
-  kind: 'sit' | 'lie' | 'stand' | 'lamp';
+  kind: 'sit' | 'lie' | 'stand' | 'shower';
   label: string;
   item: RoomItem;
   spot?: SpotDef;
@@ -45,7 +82,14 @@ interface FurniturePrompt {
 export type WalkPrompt =
   | FurniturePrompt
   | { kind: 'door'; label: string; key: string; x: number; z: number; direction: number }
-  | { kind: 'plot'; label: string; itemId: string; action: 'plant' | 'water' | 'harvest'; x: number; z: number };
+  | { kind: 'wardrobe'; label: string; item: RoomItem; x: number; z: number }
+  | { kind: 'appliance'; label: string; item: RoomItem; applianceKind: ApplianceKind; x: number; z: number }
+  | { kind: 'sink'; label: string; item: RoomItem; x: number; z: number }
+  | { kind: 'storage'; label: string; item: RoomItem; x: number; z: number }
+  | { kind: 'rack'; label: string; item: RoomItem; x: number; z: number }
+  | { kind: 'switch'; label: string; item: RoomItem; targetIds: string[]; nextOn: boolean; x: number; z: number }
+  | { kind: 'plot'; label: string; itemId: string; action: 'plant' | 'water' | 'harvest'; x: number; z: number }
+  | { kind: 'place_inv'; label: string; slotIndex: number };
 
 // Jump is a visual pose. Ground movement still respects furniture, stairs and walls.
 export function stepRelative(room: Room, pose: ActivePose, vx: number, vy: number, distance: number) {
@@ -120,9 +164,10 @@ function solidObstacles(room: Room, includeOuterWalls = false): WorldBox[] {
   if (includeOuterWalls) list.push(...outerWallBoxes(room));
   for (const item of room.items) {
     if (isPassableOutsideDoor(item)) continue;
-    const box = itemWorldBox(room, item);
-    if (!box || box.isRug || box.yMin >= PLAYER_HEIGHT || box.yMax <= 0.06) continue;
-    list.push(box);
+    for (const box of itemWorldBoxes(room, item)) {
+      if (box.isRug || box.yMin >= PLAYER_HEIGHT || box.yMax <= 0.06) continue;
+      list.push(box);
+    }
   }
   const stairs = stairObstacle(room);
   if (stairs) list.push({
@@ -172,10 +217,11 @@ function pushOutOfBox(x: number, z: number, radius: number, box: WorldBox): [num
 export function isStandingClear(room: Room, x: number, z: number, radius = PLAYER_RADIUS): boolean {
   const [width, depth] = planDimensions(room);
   const allowOutside = !activeUpperLayout(room);
-  const maxX = width / 2 + (allowOutside ? OUTDOOR_MARGIN : -radius);
-  const maxZ = depth / 2 + (allowOutside ? OUTDOOR_MARGIN : -radius);
+  const bounds = allowOutside
+    ? outdoorBounds(room, width, depth)
+    : { minX: -width / 2 + radius, maxX: width / 2 - radius, minZ: -depth / 2 + radius, maxZ: depth / 2 - radius };
   const balcony = balconyPlan(room);
-  if ((Math.abs(x) > maxX || Math.abs(z) > maxZ) && !(balcony && onDeck(balcony, x, z, radius))) return false;
+  if ((x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) && !(balcony && onDeck(balcony, x, z, radius))) return false;
   for (const box of solidObstacles(room, allowOutside || !!balcony)) {
     const [, , hit] = pushOutOfBox(x, z, radius, box);
     if (hit) return false;
@@ -189,8 +235,9 @@ export function sweepPlayer(room: Room, fromX: number, fromZ: number, dx: number
   const balcony = balconyPlan(room);
   const backyard = backyardPlan(room, [width, depth]);
   const obstacles = solidObstacles(room, allowOutside || !!balcony);
-  const limitX = allowOutside ? width / 2 + OUTDOOR_MARGIN : width / 2 - PLAYER_RADIUS;
-  const limitZ = allowOutside ? depth / 2 + OUTDOOR_MARGIN : depth / 2 - PLAYER_RADIUS;
+  const bounds = allowOutside
+    ? outdoorBounds(room, width, depth)
+    : { minX: -width / 2 + PLAYER_RADIUS, maxX: width / 2 - PLAYER_RADIUS, minZ: -depth / 2 + PLAYER_RADIUS, maxZ: depth / 2 - PLAYER_RADIUS };
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
   let x = fromX;
   let z = fromZ;
@@ -223,8 +270,8 @@ export function sweepPlayer(room: Room, fromX: number, fromZ: number, dx: number
         x = backyard.x + along * backyard.cos - out * backyard.sin;
         z = backyard.z - along * backyard.sin - out * backyard.cos;
       } else if (!balcony || !onDeck(balcony, x, z, PLAYER_RADIUS)) {
-        x = Math.max(-limitX, Math.min(limitX, x));
-        z = Math.max(-limitZ, Math.min(limitZ, z));
+        x = Math.max(bounds.minX, Math.min(bounds.maxX, x));
+        z = Math.max(bounds.minZ, Math.min(bounds.maxZ, z));
       }
       for (const box of obstacles) {
         [x, z] = pushOutOfBox(x, z, PLAYER_RADIUS, box);
@@ -243,12 +290,16 @@ export function canKeepWalkPlan(current: Room, next: Room, floor: RoomFloor, sta
     current.upperFloor?.balconyPosition !== next.upperFloor?.balconyPosition ||
     current.backyard?.enabled !== next.backyard?.enabled ||
     current.backyard?.wall !== next.backyard?.wall ||
+    current.backyard?.doorPosition !== next.backyard?.doorPosition ||
     !sameDivisions(current.divisions, next.divisions) ||
     planDimensions(current).some((size, i) => size !== planDimensions(next)[i]);
   return !layoutChanged || isStandingClear(next, standing.x, standing.z);
 }
 
 export function findClearFloor(room: Room, preferX = 0, preferZ = 0): { x: number; z: number; moved: boolean } | null {
+  if (isStandingClear(room, preferX, preferZ)) {
+    return { x: preferX, z: preferZ, moved: false };
+  }
   const [width, depth] = planDimensions(room);
   const cx = Math.max(-width / 2 + PLAYER_RADIUS, Math.min(width / 2 - PLAYER_RADIUS, preferX));
   const cz = Math.max(-depth / 2 + PLAYER_RADIUS, Math.min(depth / 2 - PLAYER_RADIUS, preferZ));
@@ -256,6 +307,15 @@ export function findClearFloor(room: Room, preferX = 0, preferZ = 0): { x: numbe
     return { x: cx, z: cz, moved: Math.hypot(cx - preferX, cz - preferZ) > 0.05 };
   }
   const maxR = Math.hypot(width, depth);
+  for (let r = 0.2; r <= maxR; r += 0.2) {
+    const samples = Math.max(8, Math.round((2 * Math.PI * r) / 0.22));
+    for (let i = 0; i < samples; i++) {
+      const angle = (i / samples) * Math.PI * 2;
+      const tx = preferX + Math.cos(angle) * r;
+      const tz = preferZ + Math.sin(angle) * r;
+      if (isStandingClear(room, tx, tz)) return { x: tx, z: tz, moved: true };
+    }
+  }
   for (let r = 0.2; r <= maxR; r += 0.2) {
     const samples = Math.max(8, Math.round((2 * Math.PI * r) / 0.22));
     for (let i = 0; i < samples; i++) {
@@ -290,13 +350,16 @@ export function nearestWalkPrompt(
   isSlotOccupied?: (itemId: string, slot: 1 | 2) => boolean,
 ): WalkPrompt | null {
   if (pose.climbing) return null;
-  if (pose.kind !== 'stand') {
+  if (pose.kind !== 'stand' || pose.itemId) {
     const current = room.items.find(i => i.id === pose.itemId);
     const def = current ? getCatalogItem(current.type) : undefined;
     const spotIdx = def?.spots?.findIndex(s => s.id === pose.spotId) ?? -1;
     const spot = spotIdx >= 0 ? def?.spots?.[spotIdx] : undefined;
     const slot = spotIdx === 1 ? 2 : 1;
-    return current ? { kind: 'stand', label: 'Stand', item: current, spot, slot } : null;
+    const isShower = current?.type === 'shower_stall' || current?.type === 'wall_shower';
+    const isTub = current?.type === 'bathtub' || current?.type === 'clawfoot_tub';
+    const label = isShower ? 'Step out' : isTub ? 'Get out' : 'Stand';
+    return current ? { kind: 'stand', label, item: current, spot, slot } : null;
   }
 
   const balcony = balconyPlan(room);
@@ -311,18 +374,18 @@ export function nearestWalkPrompt(
     }
   }
   const backyard = backyardPlan(room);
-  if (backyard && Math.hypot(pose.x - backyard.x, pose.z - backyard.z) <= 1.65) {
+  if (backyard && Math.hypot(pose.x - backyard.doorX, pose.z - backyard.doorZ) <= 1.65) {
     const key = 'item:' + backyard.door.id;
     const open = doorDirection(key);
-    const inside = (pose.x - backyard.x) * backyard.sin + (pose.z - backyard.z) * backyard.cos;
+    const inside = (pose.x - backyard.doorX) * backyard.sin + (pose.z - backyard.doorZ) * backyard.cos;
     const clearOfSwing = inside * open < 0 ? 1.12 : 0.49;
     if (!open || Math.abs(inside) > clearOfSwing) {
       return {
         kind: 'door',
         key,
         label: open ? 'Close backyard door' : 'Open backyard door',
-        x: backyard.x,
-        z: backyard.z,
+        x: backyard.doorX,
+        z: backyard.doorZ,
         direction: inside >= 0 ? 1 : -1,
       };
     }
@@ -359,11 +422,17 @@ export function nearestWalkPrompt(
     const itemPose = itemWorldPose(room, item);
     if (!def || !itemPose) continue;
 
-    if (isDoorType(item.type) && item.support.kind === 'wall') {
+    if ((isDoorType(item.type) || isOpenableWindowType(item.type)) && item.support.kind === 'wall') {
       const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
       if (dist <= 1.65 && (!best || dist < best.dist)) {
         const key = `item:${item.id}`;
         const open = doorDirection(key);
+        const wallPlan = planWall(room, item.support.wall);
+        const sin = wallPlan ? Math.sin(wallPlan.yaw) : 0;
+        const cos = wallPlan ? Math.cos(wallPlan.yaw) : 1;
+        const inside = (pose.x - itemPose.x) * sin + (pose.z - itemPose.z) * cos;
+        // Windows always open outward (+1); doors always swing away from the character
+        const direction = isOpenableWindowType(item.type) ? 1 : (inside >= 0 ? 1 : -1);
         best = {
           dist,
           prompt: {
@@ -372,13 +441,15 @@ export function nearestWalkPrompt(
             key,
             x: itemPose.x,
             z: itemPose.z,
-            direction: -1,
+            direction,
           },
         };
       }
     }
 
     if (def.spots?.length) {
+      const isShower = item.type === 'shower_stall' || item.type === 'wall_shower';
+      const isTub = item.type === 'bathtub' || item.type === 'clawfoot_tub';
       def.spots.forEach((spot, index) => {
         const slot: 1 | 2 = index === 1 ? 2 : 1;
         if (isSlotOccupied?.(item.id, slot)) return;
@@ -386,17 +457,107 @@ export function nearestWalkPrompt(
         if (!sw) return;
         const dist = Math.hypot(sw.x - pose.x, sw.z - pose.z);
         if (dist <= REACH_DIST && (!best || dist < best.dist)) {
-          const label = spot.kind === 'lie' ? `Lie on ${def.label}` : `Sit on ${def.label}`;
-          best = { dist, prompt: { kind: spot.kind, label, item, spot, slot } };
+          const kind = isShower ? 'shower' : spot.kind;
+          const label = isShower
+            ? 'Take a Shower'
+            : isTub
+              ? 'Take a Bath'
+              : spot.kind === 'lie'
+                ? `Lie on ${def.label}`
+                : `Sit on ${def.label}`;
+          best = { dist, prompt: { kind, label, item, spot, slot } };
         }
       });
     }
 
-    if (def.isLamp) {
+    if (item.type === 'light_switch') {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= 1.55 && (!best || dist < best.dist)) {
+        const allFloorLamps = room.items.filter(i => !i.hidden && getCatalogItem(i.type)?.isLamp);
+        const linked = item.linkedLightIds?.length
+          ? allFloorLamps.filter(l => item.linkedLightIds!.includes(l.id))
+          : allFloorLamps;
+        const targetIds = linked.map(l => l.id);
+        const nextOn = linked.length > 0 ? linked.some(l => !l.lampOn) : !item.lampOn;
+        const isSpecific = Boolean(item.linkedLightIds?.length);
+        const label = targetIds.length === 0
+          ? (nextOn ? 'Flip Switch On' : 'Flip Switch Off')
+          : isSpecific
+            ? `${nextOn ? 'Turn on' : 'Turn off'} ${targetIds.length} ${targetIds.length === 1 ? 'Light' : 'Lights'}`
+            : `${nextOn ? 'Turn on' : 'Turn off'} All Lights`;
+        best = {
+          dist,
+          prompt: { kind: 'switch', label, item, targetIds, nextOn, x: itemPose.x, z: itemPose.z },
+        };
+      }
+    }
+
+    if (item.type === 'wardrobe' || item.type === 'mirror_wardrobe') {
       const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
       if (dist <= REACH_DIST && (!best || dist < best.dist)) {
-        const label = item.lampOn ? `Turn off ${def.label}` : `Turn on ${def.label}`;
-        best = { dist, prompt: { kind: 'lamp', label, item } };
+        best = {
+          dist,
+          prompt: {
+            kind: 'wardrobe',
+            label: 'Open Wardrobe',
+            item,
+            x: itemPose.x,
+            z: itemPose.z,
+          },
+        };
+      }
+    }
+
+    if (item.type === 'bathroom_vanity' || item.type === 'pedestal_sink' || item.type === 'kitchen_sink') {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= 1.55 && (!best || dist < best.dist)) {
+        best = {
+          dist,
+          prompt: {
+            kind: 'sink',
+            label: `Use ${def.label}`,
+            item,
+            x: itemPose.x,
+            z: itemPose.z,
+          },
+        };
+      }
+    }
+
+    if (item.type === 'clothing_rack') {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= 1.55 && (!best || dist < best.dist)) {
+        best = {
+          dist,
+          prompt: { kind: 'rack', label: 'Use Clothing Rack', item, x: itemPose.x, z: itemPose.z },
+        };
+      }
+    }
+
+    if (isStorageFurnitureType(item.type)) {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= 1.55 && (!best || dist < best.dist)) {
+        best = {
+          dist,
+          prompt: { kind: 'storage', label: `Open ${def.label}`, item, x: itemPose.x, z: itemPose.z },
+        };
+      }
+    }
+
+    if (isApplianceType(item.type)) {
+      const dist = Math.hypot(itemPose.x - pose.x, itemPose.z - pose.z);
+      if (dist <= 1.65 && (!best || dist < best.dist)) {
+        best = {
+          dist,
+          prompt: {
+            kind: 'appliance',
+            label: applianceActionLabel(item.id, item.type),
+            item,
+            applianceKind: item.type,
+            x: itemPose.x,
+            z: itemPose.z,
+          },
+        };
       }
     }
 

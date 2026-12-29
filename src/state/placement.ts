@@ -1,9 +1,25 @@
 import { backyardPlan, inBackyard } from './backyard';
 import { balconyPlan, onDeck } from './balcony';
+import { dividerBoxes } from './divisionLayout';
 import { getCatalogItem, type CatalogId, type CatalogItem } from '../furniture/catalog';
 import { normalizeYaw, type Room, type RoomItem, type Support, type WallIndex } from './room';
 import { planDimensions, planWall, WALL_THICKNESS } from './roomFloors';
 import { reservedStairSpace } from './stairs';
+import { isDoorType, isWindowType } from './windowCutouts';
+
+const WINDOW_DRESSING_TYPES = new Set([
+  'curtains_open',
+  'curtains_closed',
+  'window_shutter',
+  'striped_awning',
+  'bunting_flags',
+  'string_lights',
+]);
+
+function canWallPairOverlap(aType: string, bType: string): boolean {
+  return (WINDOW_DRESSING_TYPES.has(aType) && isWindowType(bType))
+    || (WINDOW_DRESSING_TYPES.has(bType) && isWindowType(aType));
+}
 
 export interface WorldPose {
   x: number;
@@ -32,6 +48,75 @@ export const GRID_STEP = 0.25;
 
 export function snapValue(value: number, grid: boolean, step = GRID_STEP): number {
   return grid ? Math.round(value / step) * step : Math.round(value * 1000) / 1000;
+}
+
+export function ceilingMountY(def: CatalogItem, scale = 1): number {
+  return Math.round((ROOM_HEIGHT - def.height * scale) * 1000) / 1000;
+}
+
+// Magnetically snap a floor item flush against room walls (and interior dividers)
+// without ever clipping/overlapping into the wall.
+export function snapFloorFlush(
+  room: Room,
+  item: RoomItem,
+  rawX: number,
+  rawZ: number,
+  grid: boolean,
+): [number, number] {
+  const def = getCatalogItem(item.type);
+  if (!def) return [snapValue(rawX, grid), snapValue(rawZ, grid)];
+  const [roomW, roomD] = planDimensions(room);
+  const s = item.scale ?? 1;
+  const yaw = normalizeYaw(item.rotation[1]) * DEG;
+  const hw = (def.width * s) / 2;
+  const hd = (def.depth * s) / 2;
+  const c = Math.abs(Math.cos(yaw));
+  const sn = Math.abs(Math.sin(yaw));
+  const extX = hw * c + hd * sn;
+  const extZ = hw * sn + hd * c;
+
+  const flushMinX = -roomW / 2 + extX;
+  const flushMaxX = roomW / 2 - extX;
+  const flushMinZ = -roomD / 2 + extZ;
+  const flushMaxZ = roomD / 2 - extZ;
+
+  const snapBand = grid ? 0.18 : 0.1;
+  let x = snapValue(rawX, grid);
+  let z = snapValue(rawZ, grid);
+
+  if (flushMinX <= flushMaxX) {
+    if (rawX <= flushMinX + snapBand) x = Math.round(flushMinX * 1000) / 1000;
+    else if (rawX >= flushMaxX - snapBand) x = Math.round(flushMaxX * 1000) / 1000;
+    else x = Math.max(flushMinX, Math.min(flushMaxX, x));
+  }
+  if (flushMinZ <= flushMaxZ) {
+    if (rawZ <= flushMinZ + snapBand) z = Math.round(flushMinZ * 1000) / 1000;
+    else if (rawZ >= flushMaxZ - snapBand) z = Math.round(flushMaxZ * 1000) / 1000;
+    else z = Math.max(flushMinZ, Math.min(flushMaxZ, z));
+  }
+
+  // Also snap flush against interior room divider walls without overlapping them
+  for (const div of dividerBoxes(room)) {
+    const dc = Math.abs(Math.cos(div.yaw));
+    const ds = Math.abs(Math.sin(div.yaw));
+    const divExtX = div.hw * dc + div.hd * ds;
+    const divExtZ = div.hw * ds + div.hd * dc;
+    const overlapZ = z + extZ > div.cz - divExtZ && z - extZ < div.cz + divExtZ;
+    const overlapX = x + extX > div.cx - divExtX && x - extX < div.cx + divExtX;
+    if (overlapZ && divExtX < divExtZ) {
+      const leftFace = div.cx - divExtX - extX - 0.004;
+      const rightFace = div.cx + divExtX + extX + 0.004;
+      if (Math.abs(rawX - leftFace) <= snapBand && rawX <= div.cx) x = Math.round(leftFace * 1000) / 1000;
+      else if (Math.abs(rawX - rightFace) <= snapBand && rawX >= div.cx) x = Math.round(rightFace * 1000) / 1000;
+    } else if (overlapX && divExtZ < divExtX) {
+      const backFace = div.cz - divExtZ - extZ - 0.004;
+      const frontFace = div.cz + divExtZ + extZ + 0.004;
+      if (Math.abs(rawZ - backFace) <= snapBand && rawZ <= div.cz) z = Math.round(backFace * 1000) / 1000;
+      else if (Math.abs(rawZ - frontFace) <= snapBand && rawZ >= div.cz) z = Math.round(frontFace * 1000) / 1000;
+    }
+  }
+
+  return [x, z];
 }
 
 export function supportFrame(room: Room, support: Support, items = room.items): WorldPose | null {
@@ -92,6 +177,61 @@ export function itemWorldBox(room: Room, item: RoomItem, items = room.items): Wo
   };
 }
 
+// Returns true multi-part collision boxes for L-shaped furniture so players can walk
+// (and place tables/chairs) inside the open inner pocket of L-couches and L-desks.
+export function itemWorldBoxes(room: Room, item: RoomItem, items = room.items): WorldBox[] {
+  const def = getCatalogItem(item.type);
+  const pose = itemWorldPose(room, item, items);
+  if (!def || !pose) return [];
+  const s = item.scale ?? 1;
+  const w = def.width * s;
+  const d = def.depth * s;
+  const yMin = pose.y;
+  const yMax = pose.y + def.height * s;
+
+  const makePart = (lx: number, lz: number, pw: number, pd: number): WorldBox => {
+    const [cx, , cz] = localToWorld(pose, lx, 0, lz);
+    return {
+      id: item.id,
+      label: def.label,
+      cx,
+      cz,
+      hw: pw / 2,
+      hd: pd / 2,
+      yaw: pose.yaw,
+      yMin,
+      yMax,
+      isRug: Boolean(def.isRug),
+    };
+  };
+
+  if (item.type === 'sectional_sofa') {
+    const wing = 0.88 * s;
+    return [
+      makePart(0, -d / 2 + wing / 2, w, wing),
+      makePart(w / 2 - wing / 2, 0, wing, d),
+    ];
+  }
+  if (item.type === 'chaise_sofa') {
+    const backWing = 0.88 * s;
+    const chaiseW = 0.84 * s;
+    return [
+      makePart(0, -d / 2 + backWing / 2, w, backWing),
+      makePart(w / 2 - chaiseW / 2, 0, chaiseW, d),
+    ];
+  }
+  if (item.type === 'l_desk') {
+    const wing = 0.68 * s;
+    return [
+      makePart(0, -d / 2 + wing / 2, w, wing),
+      makePart(-w / 2 + wing / 2, 0, wing, d),
+    ];
+  }
+
+  const single = itemWorldBox(room, item, items);
+  return single ? [single] : [];
+}
+
 function boxAxes(yaw: number): [[number, number], [number, number]] {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
@@ -136,14 +276,26 @@ function checkSingleSupport(room: Room, item: RoomItem, def: CatalogItem, items:
   const sup = item.support;
   if (!def.supports.includes(sup.kind)) return `${def.label} cannot be placed on that surface.`;
   if (sup.kind === 'floor') {
-    if (Math.abs(item.position[1]) > EPS) return `${def.label} must rest on the floor.`;
+    const expectedY = def.isCeiling ? ceilingMountY(def, item.scale ?? 1) : 0;
+    if (Math.abs(item.position[1] - expectedY) > EPS) {
+      return def.isCeiling ? `${def.label} must hang from the ceiling.` : `${def.label} must rest on the floor.`;
+    }
   } else if (sup.kind === 'wall') {
     const wallLen = planWall(room, sup.wall)?.length;
     if (!wallLen) return 'This edge has a railing. Choose a wall for the item.';
     if (Math.abs(item.position[0]) + def.width / 2 > wallLen / 2 - 0.02) {
       return `${def.label} extends past the wall edge.`;
     }
-    if (item.position[1] < 0.14 - EPS || item.position[1] + def.height > ROOM_HEIGHT - 0.06) {
+    const isDoor = isDoorType(item.type) || item.type === 'door_archway';
+    const isCurtain = item.type === 'curtains_open' || item.type === 'curtains_closed';
+    if (isDoor) {
+      if (Math.abs(item.position[1]) > EPS) return `${def.label} must sit flush on the floor.`;
+      if (def.height > ROOM_HEIGHT - 0.02) return `${def.label} is outside the wall height.`;
+    } else if (isCurtain) {
+      if (item.position[1] < 0.01 - EPS || item.position[1] + def.height > ROOM_HEIGHT - 0.01) {
+        return `${def.label} is outside the wall height.`;
+      }
+    } else if (item.position[1] < 0.14 - EPS || item.position[1] + def.height > ROOM_HEIGHT - 0.06) {
       return `${def.label} is outside the wall height.`;
     }
     if (Math.abs(item.position[2]) > EPS || normalizeYaw(item.rotation[1]) !== 0) {
@@ -184,10 +336,12 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
   const balcony = balconyPlan(room);
   const backyard = backyardPlan(room, [roomW, roomD]);
   const boxes = new Map<string, WorldBox>();
+  const partBoxes = new Map<string, WorldBox[]>();
   for (const entry of nextItems) {
     const box = itemWorldBox(room, entry, nextItems);
     if (!box) return { ok: false, reason: 'Missing support item.', nextItems: room.items };
     boxes.set(entry.id, box);
+    partBoxes.set(entry.id, itemWorldBoxes(room, entry, nextItems));
   }
 
   for (const moved of movedGroup) {
@@ -211,17 +365,17 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
       })) return { ok: false, reason: 'Keep the balcony entrance clear.', nextItems: room.items };
     }
     if (backyard) {
-      const { x, z, sin, cos, frame } = backyard;
+      const { doorX, doorZ, sin, cos, frame } = backyard;
       if (boxesOverlap(box, {
-        id: 'backyard', label: 'Backyard entrance', cx: x + 0.1 * sin, cz: z + 0.1 * cos,
+        id: 'backyard', label: 'Backyard entrance', cx: doorX + 0.1 * sin, cz: doorZ + 0.1 * cos,
         hw: 0.49, hd: 0.88, yaw: frame.yaw, yMin: 0, yMax: 2.14, isRug: false,
       })) return { ok: false, reason: 'Keep the backyard door clear.', nextItems: room.items };
     }
     const corners = boxCorners(box);
     const inside = corners.every(([x, z]) => Math.abs(x) <= roomW / 2 + EPS && Math.abs(z) <= roomD / 2 + EPS);
-    const fitsDeck = balcony && corners.every(([x, z]) => onDeck(balcony, x, z, 0.1) &&
+    const fitsDeck = !movedDef.isCeiling && balcony && corners.every(([x, z]) => onDeck(balcony, x, z, 0.1) &&
       (balcony.x - x) * balcony.sin + (balcony.z - z) * balcony.cos >= WALL_THICKNESS + 0.02);
-    const fitsBackyard = backyard && corners.every(([x, z]) => inBackyard(backyard, x, z, 0.14) &&
+    const fitsBackyard = !movedDef.isCeiling && backyard && corners.every(([x, z]) => inBackyard(backyard, x, z, 0.14) &&
       (backyard.x - x) * backyard.sin + (backyard.z - z) * backyard.cos >= WALL_THICKNESS + 0.04);
     if (!inside && !fitsDeck && !fitsBackyard) {
       const reason = balcony
@@ -231,11 +385,17 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
           : movedDef.label + ' clips into the wall.';
       return { ok: false, reason, nextItems: room.items };
     }
+    const movedParts = partBoxes.get(moved.id)!;
     for (const other of nextItems) {
       if (other.id === moved.id) continue;
-      const otherBox = boxes.get(other.id)!;
-      if (boxesOverlap(box, otherBox)) {
-        return { ok: false, reason: `${movedDef.label} overlaps ${otherBox.label}.`, nextItems: room.items };
+      if (canWallPairOverlap(moved.type, other.type)) continue;
+      const otherParts = partBoxes.get(other.id)!;
+      for (const mp of movedParts) {
+        for (const op of otherParts) {
+          if (boxesOverlap(mp, op)) {
+            return { ok: false, reason: `${movedDef.label} overlaps ${op.label}.`, nextItems: room.items };
+          }
+        }
       }
     }
   }
@@ -245,11 +405,13 @@ export function validatePlacement(room: Room, candidate: RoomItem): { ok: boolea
 export function createDraftItem(type: CatalogId, wall: WallIndex = 0): RoomItem {
   const def = getCatalogItem(type)!;
   const onWall = def.supports[0] === 'wall';
+  const isDoor = isDoorType(type) || type === 'door_archway';
+  const y = onWall ? (isDoor ? 0 : (def.defaultWallY ?? 1.2)) : (def.isCeiling ? ceilingMountY(def) : 0);
   return {
     id: crypto.randomUUID(),
     type,
     support: onWall ? { kind: 'wall', wall } : { kind: 'floor' },
-    position: onWall ? [0, def.defaultWallY ?? 1.2, 0] : [0, 0, 0],
+    position: [0, y, 0],
     rotation: [0, 0, 0],
     color: def.defaultColor,
     photoId: null,
@@ -288,13 +450,31 @@ export function availableSupports(room: Room, item: RoomItem): { support: Suppor
   return list;
 }
 
-export function nudgeItem(item: RoomItem, dx: number, dzOrDy: number, gridOn: boolean): RoomItem {
+export function nudgeItem(item: RoomItem, dx: number, dzOrDy: number, gridOn: boolean, room?: Room): RoomItem {
   const step = item.support.kind === 'surface'
     ? (gridOn ? 0.1 : 0.04)
     : (gridOn ? GRID_STEP : 0.08);
   const pos: [number, number, number] = [...item.position];
-  pos[0] = snapValue(pos[0] + dx * step, false);
-  if (item.support.kind === 'wall') pos[1] = snapValue(pos[1] - dzOrDy * step, false);
-  else pos[2] = snapValue(pos[2] + dzOrDy * step, false);
+  if (item.support.kind === 'wall') {
+    pos[0] = snapValue(pos[0] + dx * step, false);
+    const isDoor = isDoorType(item.type) || item.type === 'door_archway';
+    pos[1] = isDoor ? 0 : snapValue(pos[1] - dzOrDy * step, false);
+  } else if (item.support.kind === 'floor' && room) {
+    const [roomW, roomD] = planDimensions(room);
+    const nextX = pos[0] + dx * step;
+    const nextZ = pos[2] + dzOrDy * step;
+    const insideRoom = Math.abs(pos[0]) <= roomW / 2 + 0.05 && Math.abs(pos[2]) <= roomD / 2 + 0.05;
+    if (insideRoom) {
+      const [fx, fz] = snapFloorFlush(room, item, nextX, nextZ, false);
+      pos[0] = fx;
+      pos[2] = fz;
+    } else {
+      pos[0] = snapValue(nextX, false);
+      pos[2] = snapValue(nextZ, false);
+    }
+  } else {
+    pos[0] = snapValue(pos[0] + dx * step, false);
+    pos[2] = snapValue(pos[2] + dzOrDy * step, false);
+  }
   return { ...item, position: pos };
 }

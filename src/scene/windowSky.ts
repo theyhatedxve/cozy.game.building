@@ -1,5 +1,6 @@
 import {
-  AdditiveBlending, CanvasTexture, Color, MeshBasicMaterial, MeshStandardMaterial, PointLight, SRGBColorSpace,
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial,
+  MeshStandardMaterial, PointLight, SRGBColorSpace,
 } from 'three';
 import type { Room, RoomBackground } from '../state/room';
 
@@ -77,11 +78,29 @@ function readClockHour(fallback: Room['lighting']): number {
 }
 
 interface WindowBinding {
-  skyMat: MeshStandardMaterial;
+  skyMat: MeshStandardMaterial | MeshPhysicalMaterial;
   glow: PointLight;
   beamMat: MeshBasicMaterial;
   fallback: Room['lighting'];
   seeThrough?: boolean;
+}
+
+export function createWindowGlassMaterial(): MeshPhysicalMaterial {
+  return new MeshPhysicalMaterial({
+    color: '#c4e6f8',
+    roughness: 0.04,
+    metalness: 0.06,
+    reflectivity: 0.92,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    ior: 1.5,
+    side: DoubleSide,
+    transparent: true,
+    opacity: 0.19,
+    depthWrite: false,
+    emissive: '#ffd296',
+    emissiveIntensity: 0.1,
+  });
 }
 
 const W = 256;
@@ -487,7 +506,7 @@ export function setWindowTheme(background?: RoomBackground, backgroundColor?: st
 }
 
 export function registerLiveWindow(
-  skyMat: MeshStandardMaterial,
+  skyMat: MeshStandardMaterial | MeshPhysicalMaterial,
   glow: PointLight,
   beamMat: MeshBasicMaterial,
   fallback: Room['lighting'],

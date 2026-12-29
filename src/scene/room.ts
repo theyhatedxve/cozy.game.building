@@ -16,6 +16,7 @@ import { staircase, stairOpening } from '../state/stairs';
 import { isWindowType, wallWindows } from '../state/windowCutouts';
 import { registerDivisionDoor } from './divisionDoors';
 import { pattern } from './finishes';
+import { buildRoomRoofAndCeiling } from './roof';
 import { floorWithOpening } from './stairGeometry';
 
 export function createRoom(room: Room, dimensions = planDimensions(room)) {
@@ -228,20 +229,24 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
     }
 
     addInteriorDivisions(bounds.width, bounds.depth);
+    const customRoof = buildRoomRoofAndCeiling(room, [bounds.width, bounds.depth]);
+    model.add(customRoof);
 
     function cutawayCustom(angle: number) {
       const back = Math.cos(angle) >= 0;
       const left = Math.sin(angle) >= 0;
-      const changed = wallBuckets[0].visible !== back || wallBuckets[1].visible !== left;
+      const changed = wallBuckets[0].visible !== back || wallBuckets[1].visible !== left || customRoof.visible;
       wallBuckets[0].visible = back;
       wallBuckets[1].visible = left;
       wallBuckets[2].visible = !back;
       wallBuckets[3].visible = !left;
+      customRoof.visible = false;
       return changed;
     }
 
     function showAllCustomWalls() {
       for (const w of wallBuckets) w.visible = true;
+      customRoof.visible = true;
     }
 
     return { model, floorMesh: hitPlane, wallMeshes, walls: wallBuckets, cutaway: cutawayCustom, showAllWalls: showAllCustomWalls };
@@ -410,7 +415,7 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
     } else if (backyard?.wall === i) {
       addBackyard(model, floorMesh, backyard, faceGeom, room.wallColor);
       for (const side of [-1, 1]) {
-        const run = Math.max(0.05, length / 2 - 0.47);
+        const run = Math.max(0.05, length / 2 - side * backyard.doorCenter - 0.47);
         block(wall, trim, run, 0.14, 0.06).position.set(side * (length - run) / 2, 0.07, 0.03);
       }
     } else block(wall, trim, length, 0.14, 0.06).position.set(0, 0.07, 0.03);
@@ -419,21 +424,25 @@ export function createRoom(room: Room, dimensions = planDimensions(room)) {
   });
 
   addInteriorDivisions(width, depth);
+  const roofGroup = buildRoomRoofAndCeiling(room, dimensions);
+  model.add(roofGroup);
 
   function cutaway(angle: number) {
     const back = Math.cos(angle) >= 0;
     const left = Math.sin(angle) >= 0;
-    const changed = walls[0].visible !== back || walls[1].visible !== left;
+    const changed = walls[0].visible !== back || walls[1].visible !== left || roofGroup.visible;
     walls[0].visible = back;
     walls[1].visible = left;
     walls[2].visible = !back;
     walls[3].visible = !left;
+    roofGroup.visible = false;
     return changed;
   }
 
   function showAllWalls() {
     for (const wall of walls) wall.visible = true;
+    roofGroup.visible = true;
   }
 
-  return { model, floorMesh, wallMeshes, walls, cutaway, showAllWalls };
+  return { model, floorMesh, wallMeshes, walls, roofGroup, cutaway, showAllWalls };
 }

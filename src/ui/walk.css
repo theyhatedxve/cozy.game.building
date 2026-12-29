@@ -1,32 +1,150 @@
-#walkTop {
+/* Cozy Room Builder — Walk Mode Game HUD
+   3-Tier Visual Hierarchy:
+   Tier 1 (Hero): Contextual interaction prompt (#walkAction) & selected hotbar slot
+   Tier 2 (Active Controls): Translucent frosted-pine thumbstick, step pad, pace & turn triggers
+   Tier 3 (Quiet Utility): Split floating corner capsules leaving the skybox unobstructed
+*/
+
+/* --- Tier 3: Top Floating Corner Capsules (No Full-Width Bar) --- */
+#walkHud #walkTop {
   position: fixed;
   top: var(--top);
   left: var(--left);
   right: var(--right);
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+  z-index: 6;
 }
 
+#walkHud #walkTop > * {
+  pointer-events: auto;
+}
+
+/* Shared dark-pine frosted glass pill surface */
+#walkHud #walkTop .inlineGroup,
+#walkHud #walkNotice {
+  background: rgba(18, 32, 26, 0.74);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  box-shadow: 0 8px 24px rgba(6, 14, 11, 0.28), inset 0 1px 0 rgba(255, 248, 234, 0.12);
+  color: #fff7ea;
+}
+
+/* Top-center transient status toast: hidden cleanly when empty */
+#walkHud #walkNotice {
+  margin: 2px auto 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 620;
+  color: #fff5e3;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(360px, 44vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+#walkHud #walkNotice::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f3c287;
+  box-shadow: 0 0 8px rgba(243, 194, 135, 0.65);
+  flex: 0 0 auto;
+}
+
+#walkHud #walkNotice:empty {
+  opacity: 0;
+  transform: translateY(-6px);
+  padding: 0;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+#walkHud #walkNotice:empty::before {
+  display: none;
+}
+
+/* Top-right unified utility dock (Edit items · Photo · Camera View) */
+#walkHud #walkTop .inlineGroup {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 999px;
+  align-items: center;
+}
+
+#walkHud #walkTop .inlineGroup button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 247, 234, 0.9);
+  font-size: 0.8rem;
+  font-weight: 620;
+  box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease, transform 110ms ease;
+}
+
+#walkHud #walkTop .inlineGroup button:hover:not(:disabled) {
+  background: rgba(255, 246, 229, 0.12);
+  color: #ffffff;
+}
+
+#walkHud #walkTop .inlineGroup button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+#walkHud #walkTop #toggleWalkEdit[aria-pressed='true'] {
+  background: linear-gradient(155deg, #ffe2b3 0%, #f0b675 100%);
+  color: #182d24;
+  font-weight: 760;
+  border-color: rgba(255, 246, 229, 0.5);
+  box-shadow: 0 2px 10px rgba(240, 182, 117, 0.35);
+}
+
+/* --- Tier 2: Bottom-Left Movement Cluster --- */
 #walkMovePad {
   position: fixed;
   bottom: var(--bottom);
   left: var(--left);
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: flex-end;
+  z-index: 4;
+  transition: opacity 180ms ease, transform 180ms ease;
 }
 
+/* Tactile translucent frosted thumbstick well */
 #stickZone {
   width: 112px;
   height: 112px;
   border-radius: 50%;
-  background: var(--panel);
-  opacity: 0.92;
-  border: 2px solid #97a69a;
-  box-shadow: var(--shadow);
+  background:
+    radial-gradient(circle at center, rgba(255, 246, 229, 0.06) 0%, rgba(255, 246, 229, 0.06) 36%, transparent 37%),
+    radial-gradient(circle at center, rgba(16, 30, 24, 0.56) 0%, rgba(16, 30, 24, 0.38) 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 246, 229, 0.24);
+  box-shadow: 0 10px 26px rgba(6, 14, 11, 0.3), inset 0 2px 10px rgba(0, 0, 0, 0.26);
   position: relative;
   touch-action: none;
 }
@@ -35,24 +153,71 @@
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: #285844;
+  background: linear-gradient(155deg, #fffaf0 0%, #e5d7bf 100%);
+  border: 2px solid rgba(24, 45, 36, 0.22);
+  box-shadow: 0 5px 14px rgba(6, 14, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   position: absolute;
   left: 31px;
   top: 31px;
   pointer-events: none;
 }
 
-#dpad { display: grid; justify-items: center; gap: 6px; }
-
-#walkRightPad {
-  position: fixed;
-  bottom: var(--bottom);
-  right: var(--right);
-  display: grid;
-  justify-items: end;
-  gap: 10px;
+#stickKnob::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: rgba(34, 68, 53, 0.22);
 }
 
+/* Quiet frosted directional step nudges */
+#dpad {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(18, 32, 26, 0.52);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  box-shadow: 0 6px 18px rgba(6, 14, 11, 0.22);
+}
+
+#dpad .inlineGroup {
+  gap: 4px;
+}
+
+#dpad button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  background: rgba(255, 248, 236, 0.08);
+  color: rgba(255, 247, 234, 0.92);
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: none;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, transform 100ms ease;
+}
+
+#dpad button:hover {
+  background: rgba(255, 248, 236, 0.18);
+}
+
+#dpad button:active {
+  background: rgba(243, 194, 135, 0.34);
+  color: #fffaf0;
+  transform: scale(0.92);
+}
+
+/* --- Tier 1.5: Bottom-Center Cozy Hotbar Inventory --- */
 #walkInventory {
   position: fixed;
   bottom: var(--bottom);
@@ -61,14 +226,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px;
-  border-radius: 18px;
-  background: rgba(22, 55, 47, 0.9);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 246, 229, 0.2);
-  box-shadow: var(--shadow);
+  padding: 6px 8px;
+  border-radius: 20px;
+  background: rgba(18, 32, 26, 0.82);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid rgba(255, 246, 229, 0.18);
+  box-shadow: 0 12px 28px rgba(6, 14, 11, 0.36), inset 0 1px 0 rgba(255, 248, 234, 0.14);
   z-index: 4;
+  transition: opacity 180ms ease, transform 180ms ease;
 }
 
 #walkInventory .inv-slot {
@@ -78,42 +244,56 @@
   min-width: 48px;
   min-height: 48px;
   padding: 0;
-  border-radius: 12px;
-  border: 1.5px solid rgba(255, 246, 229, 0.16);
-  background: rgba(255, 250, 240, 0.1);
+  border-radius: 13px;
+  border: 1.5px solid rgba(255, 246, 229, 0.12);
+  background: rgba(10, 20, 16, 0.38);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.26);
   color: #fffaf0;
   display: grid;
   place-items: center;
   touch-action: manipulation;
-  transition: transform 120ms ease, border-color 140ms ease, background-color 140ms ease;
+  transition: transform 130ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 #walkInventory .inv-slot:hover {
-  background: rgba(255, 250, 240, 0.16);
+  background: rgba(255, 248, 236, 0.12);
+  border-color: rgba(255, 246, 229, 0.28);
 }
 
 #walkInventory .inv-slot[aria-pressed='true'] {
-  border-color: #ffd09c;
-  background: rgba(255, 208, 156, 0.22);
-  box-shadow: 0 0 0 2px rgba(255, 208, 156, 0.28);
-  transform: translateY(-2px);
+  border-color: #f3c287;
+  background: linear-gradient(180deg, rgba(243, 194, 135, 0.24) 0%, rgba(243, 194, 135, 0.1) 100%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 246, 229, 0.32);
+  transform: translateY(-3px);
+}
+
+#walkInventory .inv-slot[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 3px;
+  border-radius: 999px;
+  background: #f3c287;
 }
 
 #walkInventory .inv-key {
   position: absolute;
-  top: 3px;
+  top: 4px;
   left: 5px;
   font-size: 9px;
   font-weight: 700;
   line-height: 1;
-  color: rgba(255, 250, 240, 0.56);
+  color: rgba(255, 248, 236, 0.48);
   pointer-events: none;
 }
 
 #walkInventory .inv-icon {
   display: grid;
   place-items: center;
-  color: #b7e69b;
+  color: #a9df8d;
   pointer-events: none;
 }
 
@@ -124,56 +304,560 @@
 
 #walkInventory .inv-count {
   position: absolute;
-  right: 4px;
+  right: 3px;
+  bottom: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(155deg, #ffe2b3 0%, #f0b675 100%);
+  color: #182d24;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+/* Three-dot Backpack Storage button next to the 6 hotbar slots */
+#walkInventory .inv-more {
+  position: relative;
+  width: 38px;
+  height: 48px;
+  min-width: 38px;
+  min-height: 48px;
+  padding: 0;
+  margin-left: 2px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(255, 246, 229, 0.18);
+  background: rgba(255, 248, 236, 0.1);
+  color: #fff7ea;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  transition: background-color 130ms ease, transform 110ms ease, border-color 130ms ease;
+}
+
+#walkInventory .inv-more svg {
+  width: 20px;
+  height: 20px;
+}
+
+#walkInventory .inv-more:hover {
+  background: rgba(255, 248, 236, 0.2);
+  border-color: rgba(243, 194, 135, 0.55);
+}
+
+#walkInventory .inv-more:active {
+  transform: scale(0.94);
+}
+
+#walkInventory .inv-more-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #f3c287;
+  color: #182d24;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* --- Backpack Storage Modal Dialog --- */
+#backpackDialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(440px, 94vw);
+  width: 100%;
+  overflow: visible;
+}
+
+#backpackDialog::backdrop {
+  background: rgba(8, 16, 13, 0.54);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+#backpackDialog .bp-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  border-radius: 22px;
+  background: rgba(18, 32, 26, 0.94);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 246, 229, 0.18);
+  box-shadow: 0 24px 56px rgba(4, 12, 9, 0.52);
+  color: #fff7ea;
+}
+
+#backpackDialog .bp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#backpackDialog .bp-eyebrow {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 760;
+  letter-spacing: 0.12em;
+  color: #f3c287;
+  margin-bottom: 2px;
+}
+
+#backpackDialog h2 {
+  margin: 0;
+  font: 600 1.25rem/1.1 Georgia, 'Noto Serif', serif;
+  color: #fff7ea;
+}
+
+#backpackDialog .bp-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  background: rgba(255, 246, 229, 0.08);
+  color: #fff7ea;
+}
+
+#backpackDialog .bp-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+#backpackDialog .bp-section {
+  display: grid;
+  gap: 6px;
+}
+
+#backpackDialog .bp-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 247, 234, 0.68);
+  letter-spacing: 0.03em;
+}
+
+#backpackDialog .bp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+#backpackDialog .bp-slot {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 246, 229, 0.12);
+  background: rgba(10, 20, 16, 0.44);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.25);
+  color: #fffaf0;
+  display: grid;
+  place-items: center;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 110ms ease;
+}
+
+#backpackDialog .bp-slot:hover {
+  background: rgba(255, 248, 236, 0.12);
+}
+
+#backpackDialog .bp-slot[aria-pressed='true'] {
+  border-color: #f3c287;
+  background: rgba(243, 194, 135, 0.2);
+}
+
+#backpackDialog .bp-key {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(255, 248, 236, 0.48);
+}
+
+#backpackDialog .bp-icon {
+  display: grid;
+  place-items: center;
+  color: #a9df8d;
+}
+
+#backpackDialog .bp-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+#backpackDialog .bp-count {
+  position: absolute;
+  right: 3px;
   bottom: 3px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: #ffd09c;
-  color: #193d33;
+  background: #f3c287;
+  color: #182d24;
   font-size: 10px;
   font-weight: 800;
   line-height: 16px;
   text-align: center;
-  pointer-events: none;
 }
 
-@media (max-height: 480px), (max-width: 720px) {
-  #walkTop { padding: 4px; border-radius: 14px; }
-  #stickZone { width: 92px; height: 92px; }
-  #stickKnob { width: 40px; height: 40px; left: 24px; top: 24px; }
-  #walkInventory { gap: 4px; padding: 4px; border-radius: 14px; }
-  #walkInventory .inv-slot { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 10px; }
-  #walkInventory .inv-icon svg { width: 20px; height: 20px; }
+#backpackDialog .bp-inspector {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 248, 236, 0.06);
+  border: 1px solid rgba(255, 246, 229, 0.12);
 }
 
+#backpackDialog .bp-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#backpackDialog .bp-item-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(10, 20, 16, 0.45);
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  display: grid;
+  place-items: center;
+  color: #a9df8d;
+  flex: 0 0 auto;
+}
+
+#backpackDialog .bp-item-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+#backpackDialog .bp-item-text {
+  display: grid;
+  gap: 2px;
+}
+
+#backpackDialog .bp-item-text strong {
+  font-size: 0.9rem;
+  color: #fff7ea;
+}
+
+#backpackDialog .bp-item-text span {
+  font-size: 0.74rem;
+  color: rgba(255, 247, 234, 0.7);
+}
+
+#backpackDialog .bp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#backpackDialog .bp-btn-primary,
+#backpackDialog .bp-btn {
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 246, 229, 0.18);
+  background: rgba(255, 248, 236, 0.1);
+  color: #fff7ea;
+}
+
+#backpackDialog .bp-btn-primary {
+  background: linear-gradient(155deg, #ffe2b3 0%, #f0b675 100%);
+  border-color: rgba(255, 248, 232, 0.65);
+  color: #182d24;
+  font-weight: 780;
+}
+
+#backpackDialog .bp-btn-danger {
+  background: rgba(186, 74, 58, 0.28);
+  border-color: rgba(235, 128, 112, 0.35);
+  color: #ffd7d0;
+}
+
+#backpackDialog .bp-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: rgba(255, 247, 234, 0.72);
+}
+
+/* --- Tier 1 & 2: Bottom-Right Action & Camera Cluster --- */
+#walkRightPad {
+  position: fixed;
+  bottom: var(--bottom);
+  right: var(--right);
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  z-index: 4;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+/* TIER 1 HERO PROMPT: Contextual Interaction (Plant / Water / Harvest / Open / Sit) */
+#walkHud #walkAction {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 248, 232, 0.72);
+  background: linear-gradient(155deg, #ffe4b8 0%, #efb26f 100%);
+  color: #172b22;
+  font-size: 0.9rem;
+  font-weight: 780;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 24px rgba(10, 20, 15, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  touch-action: manipulation;
+  transition: transform 120ms ease, box-shadow 140ms ease, filter 140ms ease;
+}
+
+#walkHud #walkAction:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(10, 20, 15, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+#walkHud #walkAction:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+#walkHud #walkConsume {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 248, 232, 0.52);
+  background: linear-gradient(155deg, rgba(46, 102, 79, 0.94) 0%, rgba(28, 66, 51, 0.96) 100%);
+  color: #fffaf0;
+  font-size: 0.85rem;
+  font-weight: 720;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 20px rgba(10, 20, 15, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  touch-action: manipulation;
+  transition: transform 120ms ease, filter 140ms ease;
+}
+
+#walkHud #walkConsume:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+#walkHud #walkConsume:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+#ovenDialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(92vw, 380px);
+  width: 100%;
+}
+#ovenDialog::backdrop {
+  background: rgba(12, 22, 18, 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.oven-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.oven-dish-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  background: rgba(255, 248, 236, 0.08);
+  color: #fffaf0;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.oven-dish-btn:hover {
+  background: rgba(242, 187, 132, 0.18);
+  border-color: rgba(242, 187, 132, 0.55);
+  transform: translateY(-1px);
+}
+.oven-dish-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #ffe4b8;
+}
+.oven-dish-icon svg { width: 26px; height: 26px; }
+.oven-dish-text { display: flex; flex-direction: column; gap: 2px; }
+.oven-dish-text strong { font-size: 0.9rem; font-weight: 700; }
+.oven-dish-text span { font-size: 0.76rem; opacity: 0.76; }
+
+#switchLinkDialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(92vw, 390px);
+  width: 100%;
+}
+#switchLinkDialog::backdrop {
+  background: rgba(12, 22, 18, 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.sw-list {
+  display: grid;
+  gap: 6px;
+  max-height: 44vh;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  background: rgba(255, 248, 236, 0.06);
+  color: #fffaf0;
+  cursor: pointer;
+}
+.sw-row-all {
+  margin-top: 10px;
+  background: rgba(242, 187, 132, 0.14);
+  border-color: rgba(242, 187, 132, 0.42);
+}
+.sw-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  flex: none;
+}
+.sw-name { flex: 1; font-size: 0.86rem; }
+.sw-state { font-size: 0.74rem; opacity: 0.75; }
+
+/* Pace capsule (Run / Jump) */
 .walk-pace {
   display: flex;
   gap: 5px;
   padding: 4px;
-  background: #16372fee;
-  border-radius: 28px;
-  box-shadow: var(--shadow);
+  background: rgba(18, 32, 26, 0.76);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 246, 229, 0.16);
+  border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(6, 14, 11, 0.28), inset 0 1px 0 rgba(255, 248, 234, 0.12);
 }
+
 .walk-pace button {
-  border: 0;
-  border-radius: 24px;
-  background: #315647;
-  color: #fffaf0;
-  font-size: 14px;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 248, 236, 0.08);
+  color: #fff7ea;
+  font-size: 0.82rem;
   font-weight: 700;
   touch-action: manipulation;
+  transition: background-color 130ms ease, color 130ms ease, transform 100ms ease;
 }
-.walk-pace button[aria-pressed=true], .walk-pace button:active {
-  background: #ffd09c;
-  color: #193d33;
+
+.walk-pace button:hover {
+  background: rgba(255, 248, 236, 0.16);
 }
+
+.walk-pace button[aria-pressed='true'],
+.walk-pace button:active {
+  background: linear-gradient(155deg, #ffe2b3 0%, #f0b675 100%);
+  color: #182d24;
+  border-color: rgba(255, 248, 232, 0.55);
+  transform: scale(0.96);
+}
+
+/* Camera turn buttons matching the dark-pine frosted language */
+#walkRightPad .inlineGroup {
+  gap: 5px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(18, 32, 26, 0.64);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 246, 229, 0.14);
+  box-shadow: 0 6px 18px rgba(6, 14, 11, 0.24);
+}
+
+#walkRightPad .inlineGroup button {
+  width: 38px;
+  height: 34px;
+  min-width: 38px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 246, 229, 0.12);
+  background: rgba(255, 248, 236, 0.08);
+  color: #fff7ea;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: none;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, transform 100ms ease;
+}
+
+#walkRightPad .inlineGroup button:hover {
+  background: rgba(255, 248, 236, 0.18);
+}
+
+#walkRightPad .inlineGroup button:active {
+  background: rgba(243, 194, 135, 0.34);
+  transform: scale(0.93);
+}
+
+/* --- Responsive: Landscape Mobile & Compact Screens --- */
+@media (max-height: 480px), (max-width: 720px) {
+  #walkHud #walkTop .inlineGroup button { min-height: 28px; padding: 0 10px; font-size: 0.75rem; }
+  #stickZone { width: 92px; height: 92px; }
+  #stickKnob { width: 38px; height: 38px; left: 25px; top: 25px; }
+  #stickKnob::after { inset: 10px; }
+  #dpad button { width: 30px; height: 30px; min-width: 30px; min-height: 30px; font-size: 0.78rem; }
+  #walkInventory { gap: 4px; padding: 5px 6px; border-radius: 16px; }
+  #walkInventory .inv-slot { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 11px; }
+  #walkInventory .inv-more { width: 32px; height: 40px; min-width: 32px; min-height: 40px; border-radius: 11px; }
+  #walkInventory .inv-icon svg { width: 20px; height: 20px; }
+  #walkHud #walkAction { min-height: 38px; padding: 0 16px; font-size: 0.82rem; }
+  .walk-pace button { min-height: 32px; padding: 0 12px; font-size: 0.76rem; }
+}
+
 @media (max-width: 470px) {
-  #walkMovePad { flex-direction: column; align-items: center; }
-  #walkRightPad { gap: 5px; }
-  #walkAction { max-width: 40vw; }
-  #walkInventory { gap: 3px; padding: 3px; }
-  #walkInventory .inv-slot { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 8px; }
+  #walkMovePad { flex-direction: column; align-items: center; gap: 6px; }
+  #walkRightPad { gap: 6px; }
+  #walkHud #walkAction { max-width: 44vw; }
+  #walkInventory { gap: 3px; padding: 4px; }
+  #walkInventory .inv-slot { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 9px; }
+  #walkInventory .inv-more { width: 28px; height: 34px; min-width: 28px; min-height: 34px; border-radius: 9px; }
   #walkInventory .inv-key { display: none; }
 }

@@ -1,4 +1,19 @@
-export type Category = 'seating' | 'bedroom' | 'bathroom' | 'cabinets' | 'rugs' | 'electronics' | 'foods' | 'kitchen' | 'pets' | 'plants' | 'wall' | 'decor' | 'accessories';
+export type Category =
+  | 'doors_windows'
+  | 'plants'
+  | 'seating'
+  | 'tables'
+  | 'bedroom'
+  | 'cabinets'
+  | 'kitchen'
+  | 'foods'
+  | 'bathroom'
+  | 'rugs'
+  | 'lighting'
+  | 'electronics'
+  | 'wall'
+  | 'pets'
+  | 'accessories';
 
 export interface SurfaceDef {
   id: string;
@@ -33,24 +48,27 @@ export interface CatalogItem {
   isLamp?: boolean;
   isFrame?: boolean;
   isGardenPot?: boolean;
+  isCeiling?: boolean;
   surfaces?: readonly SurfaceDef[];
   spots?: readonly SpotDef[];
 }
 
 export const CATEGORIES: readonly { id: Category; label: string }[] = [
-  { id: 'seating', label: 'Seating & Tables' },
-  { id: 'bedroom', label: 'Beds & Bedroom' },
-  { id: 'bathroom', label: 'Bathroom' },
-  { id: 'cabinets', label: 'Cabinets' },
-  { id: 'rugs', label: 'Rugs' },
-  { id: 'electronics', label: 'Electronics' },
-  { id: 'foods', label: 'Foods & Dishes' },
-  { id: 'kitchen', label: 'Kitchen & Appliances' },
-  { id: 'pets', label: 'Pets' },
+  { id: 'doors_windows', label: 'Doors & Windows' },
   { id: 'plants', label: 'Plants & Garden' },
-  { id: 'wall', label: 'Wall Pieces' },
-  { id: 'decor', label: 'Decor & Lamps' },
-  { id: 'accessories', label: 'Accessories' },
+  { id: 'seating', label: 'Seating' },
+  { id: 'tables', label: 'Tables & Desks' },
+  { id: 'bedroom', label: 'Bedroom' },
+  { id: 'cabinets', label: 'Storage & Shelves' },
+  { id: 'kitchen', label: 'Kitchen' },
+  { id: 'foods', label: 'Food & Drinks' },
+  { id: 'bathroom', label: 'Bathroom' },
+  { id: 'rugs', label: 'Rugs' },
+  { id: 'lighting', label: 'Lighting & Hearth' },
+  { id: 'electronics', label: 'Electronics' },
+  { id: 'wall', label: 'Wall Decor' },
+  { id: 'pets', label: 'Pets' },
+  { id: 'accessories', label: 'Props' },
 ];
 
 export const PALETTE: readonly { label: string; hex: string }[] = [
@@ -90,12 +108,12 @@ export const catalog = {
     ],
   },
   coffee_table: {
-    id: 'coffee_table', label: 'Coffee Table', category: 'seating',
+    id: 'coffee_table', label: 'Coffee Table', category: 'tables',
     width: 1.2, height: 0.46, depth: 0.68, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.46, width: 1.12, depth: 0.6 }],
   },
   desk: {
-    id: 'desk', label: 'Desk', category: 'seating',
+    id: 'desk', label: 'Desk', category: 'tables',
     width: 1.36, height: 0.75, depth: 0.7, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.75, width: 1.28, depth: 0.62 }],
   },
@@ -124,7 +142,7 @@ export const catalog = {
     width: 1.12, height: 1.92, depth: 0.58, supports: ['floor'], defaultColor: '#6e4730',
   },
   area_rug: {
-    id: 'area_rug', label: 'Area Rug', category: 'bedroom',
+    id: 'area_rug', label: 'Area Rug', category: 'rugs',
     width: 2.4, height: 0.03, depth: 1.7, supports: ['floor'], defaultColor: '#ce6542',
     isRug: true,
   },
@@ -146,21 +164,21 @@ export const catalog = {
     width: 0.16, height: 0.14, depth: 0.16, supports: ['surface', 'floor'], defaultColor: '#e59a59',
   },
   books: {
-    id: 'books', label: 'Stacked Books', category: 'kitchen',
+    id: 'books', label: 'Stacked Books', category: 'accessories',
     width: 0.32, height: 0.18, depth: 0.24, supports: ['surface', 'floor'], defaultColor: '#497766',
   },
   window: {
-    id: 'window', label: 'Window', category: 'wall',
+    id: 'window', label: 'Window', category: 'doors_windows',
     width: 1.3, height: 1.25, depth: 0.12, supports: ['wall'], defaultColor: '#f3e5cc',
     defaultWallY: 1.0,
   },
   door: {
-    id: 'door', label: 'Door', category: 'wall',
+    id: 'door', label: 'Door', category: 'doors_windows',
     width: 0.96, height: 2.08, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943',
     defaultWallY: 0,
   },
   wall_shelf: {
-    id: 'wall_shelf', label: 'Wall Shelf', category: 'wall',
+    id: 'wall_shelf', label: 'Wall Shelf', category: 'cabinets',
     width: 1.04, height: 0.18, depth: 0.3, supports: ['wall'], defaultColor: '#ad6943',
     defaultWallY: 1.35,
     surfaces: [{ id: 'top', y: 0.18, width: 0.96, depth: 0.24, offsetZ: 0.15 }],
@@ -179,26 +197,26 @@ export const catalog = {
     width: 1.4, height: 1.95, depth: 0.12, supports: ['floor'], defaultColor: '#ad6943',
   },
   plant: {
-    id: 'plant', label: 'Potted Plant', category: 'decor',
+    id: 'plant', label: 'Potted Plant', category: 'plants',
     width: 0.44, height: 0.78, depth: 0.44, supports: ['floor', 'surface'], defaultColor: '#ce6542',
   },
   floor_lamp: {
-    id: 'floor_lamp', label: 'Floor Lamp', category: 'decor',
+    id: 'floor_lamp', label: 'Floor Lamp', category: 'lighting',
     width: 0.44, height: 1.62, depth: 0.44, supports: ['floor'], defaultColor: '#d9a441',
     isLamp: true,
   },
   table_lamp: {
-    id: 'table_lamp', label: 'Table Lamp', category: 'decor',
+    id: 'table_lamp', label: 'Table Lamp', category: 'lighting',
     width: 0.26, height: 0.42, depth: 0.26, supports: ['surface', 'floor'], defaultColor: '#e59a59',
     isLamp: true,
   },
   bookshelf: {
-    id: 'bookshelf', label: 'Bookshelf', category: 'decor',
+    id: 'bookshelf', label: 'Bookshelf', category: 'cabinets',
     width: 0.96, height: 1.54, depth: 0.38, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 1.54, width: 0.88, depth: 0.32 }],
   },
   runner_rug: {
-    id: 'runner_rug', label: 'Runner Rug', category: 'decor',
+    id: 'runner_rug', label: 'Runner Rug', category: 'rugs',
     width: 1.8, height: 0.03, depth: 0.8, supports: ['floor'], defaultColor: '#76a78a',
     isRug: true,
   },
@@ -289,14 +307,30 @@ export const catalog = {
   bathtub: {
     id: 'bathtub', label: 'Bathtub', category: 'bathroom',
     width: 1.66, height: 0.58, depth: 0.78, supports: ['floor'], defaultColor: '#f3f5f8',
+    spots: [
+      { id: 'tub', kind: 'sit', x: 0.16, y: 0.24, z: 0, facing: -Math.PI / 2, exitX: 0, exitZ: 0.78 },
+    ],
   },
   clawfoot_tub: {
     id: 'clawfoot_tub', label: 'Clawfoot Tub', category: 'bathroom',
     width: 1.62, height: 0.64, depth: 0.78, supports: ['floor'], defaultColor: '#f3f5f8',
+    spots: [
+      { id: 'tub', kind: 'sit', x: 0.16, y: 0.3, z: 0, facing: -Math.PI / 2, exitX: 0, exitZ: 0.78 },
+    ],
   },
   shower_stall: {
     id: 'shower_stall', label: 'Shower Stall', category: 'bathroom',
     width: 1.02, height: 2.08, depth: 1.02, supports: ['floor'], defaultColor: '#b9d6e2',
+    spots: [
+      { id: 'shower', kind: 'sit', x: 0, y: 0.1, z: 0.04, facing: 0, exitX: 0, exitZ: 0.86 },
+    ],
+  },
+  wall_shower: {
+    id: 'wall_shower', label: 'Open Shower', category: 'bathroom',
+    width: 0.72, height: 2.06, depth: 0.68, supports: ['floor'], defaultColor: '#b9d6e2',
+    spots: [
+      { id: 'shower', kind: 'sit', x: 0, y: 0.03, z: 0.06, facing: 0, exitX: 0, exitZ: 0.76 },
+    ],
   },
   bath_caddy: {
     id: 'bath_caddy', label: 'Bath Caddy', category: 'bathroom',
@@ -503,7 +537,7 @@ export const catalog = {
     width: 1.68, height: 0.03, depth: 1.68, supports: ['floor'], defaultColor: '#535869', isRug: true,
   },
   stepping_stones: {
-    id: 'stepping_stones', label: 'Stepping Stones', category: 'rugs',
+    id: 'stepping_stones', label: 'Stepping Stones', category: 'plants',
     width: 1.46, height: 0.05, depth: 1.12, supports: ['floor'], defaultColor: '#9599a8', isRug: true,
   },
   // ── Chairs ────────────────────────────────────────────────────────────
@@ -562,57 +596,57 @@ export const catalog = {
   },
   // ── Tables & Desks ────────────────────────────────────────────────────
   dining_table: {
-    id: 'dining_table', label: 'Dining Table', category: 'seating',
+    id: 'dining_table', label: 'Dining Table', category: 'tables',
     width: 1.68, height: 0.76, depth: 0.94, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.76, width: 1.6, depth: 0.86 }],
   },
   executive_desk: {
-    id: 'executive_desk', label: 'Executive Desk', category: 'seating',
+    id: 'executive_desk', label: 'Executive Desk', category: 'tables',
     width: 1.58, height: 0.76, depth: 0.76, supports: ['floor'], defaultColor: '#8d5634',
     surfaces: [{ id: 'top', y: 0.76, width: 1.5, depth: 0.68 }],
   },
   standing_desk: {
-    id: 'standing_desk', label: 'Standing Desk', category: 'seating',
+    id: 'standing_desk', label: 'Standing Desk', category: 'tables',
     width: 1.48, height: 0.78, depth: 0.72, supports: ['floor'], defaultColor: '#3f4554',
     surfaces: [{ id: 'top', y: 0.78, width: 1.4, depth: 0.64 }],
   },
   l_desk: {
-    id: 'l_desk', label: 'L-Shaped Desk', category: 'seating',
+    id: 'l_desk', label: 'L-Shaped Desk', category: 'tables',
     width: 1.68, height: 0.76, depth: 1.38, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.76, width: 1.58, depth: 0.68, offsetZ: -0.32 }],
   },
   vanity_table: {
-    id: 'vanity_table', label: 'Vanity Table', category: 'seating',
+    id: 'vanity_table', label: 'Vanity Table', category: 'tables',
     width: 0.96, height: 1.36, depth: 0.48, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.76, width: 0.88, depth: 0.4 }],
   },
   // ── Doors ─────────────────────────────────────────────────────────────
   double_door: {
-    id: 'double_door', label: 'Double Door', category: 'wall',
+    id: 'double_door', label: 'Double Door', category: 'doors_windows',
     width: 1.68, height: 2.12, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 0,
   },
   glass_door: {
-    id: 'glass_door', label: 'Glass Door', category: 'wall',
+    id: 'glass_door', label: 'Glass Door', category: 'doors_windows',
     width: 0.94, height: 2.12, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 0,
   },
   french_door: {
-    id: 'french_door', label: 'French Doors', category: 'wall',
+    id: 'french_door', label: 'French Doors', category: 'doors_windows',
     width: 1.68, height: 2.12, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 0,
   },
   arched_door: {
-    id: 'arched_door', label: 'Arched Door', category: 'wall',
+    id: 'arched_door', label: 'Arched Door', category: 'doors_windows',
     width: 0.96, height: 2.16, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 0,
   },
   arched_glass_door: {
-    id: 'arched_glass_door', label: 'Arched Glass Door', category: 'wall',
+    id: 'arched_glass_door', label: 'Arched Glass Door', category: 'doors_windows',
     width: 0.96, height: 2.16, depth: 0.1, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 0,
   },
   door_archway: {
-    id: 'door_archway', label: 'Archway Frame', category: 'wall',
+    id: 'door_archway', label: 'Archway Frame', category: 'doors_windows',
     width: 1.12, height: 2.18, depth: 0.1, supports: ['wall'], defaultColor: '#e4e8ee', defaultWallY: 0,
   },
   garage_door: {
-    id: 'garage_door', label: 'Roll-Up Door', category: 'wall',
+    id: 'garage_door', label: 'Roll-Up Door', category: 'doors_windows',
     width: 1.96, height: 2.12, depth: 0.12, supports: ['wall'], defaultColor: '#8d92a6', defaultWallY: 0,
   },
   // ── Electronics ───────────────────────────────────────────────────────
@@ -682,24 +716,24 @@ export const catalog = {
   },
   // ── Fireplace ─────────────────────────────────────────────────────────
   hearth_fireplace: {
-    id: 'hearth_fireplace', label: 'Fireplace', category: 'decor',
+    id: 'hearth_fireplace', label: 'Fireplace', category: 'lighting',
     width: 1.22, height: 2.38, depth: 0.56, supports: ['floor'], defaultColor: '#8d91a3',
     surfaces: [{ id: 'mantel', y: 1.12, width: 1.14, depth: 0.44 }],
   },
   modern_fireplace: {
-    id: 'modern_fireplace', label: 'Modern Fireplace', category: 'decor',
+    id: 'modern_fireplace', label: 'Modern Fireplace', category: 'lighting',
     width: 0.96, height: 2.38, depth: 0.5, supports: ['floor'], defaultColor: '#565c6e',
   },
   firewood_stack: {
-    id: 'firewood_stack', label: 'Firewood Stack', category: 'decor',
+    id: 'firewood_stack', label: 'Firewood Stack', category: 'lighting',
     width: 0.48, height: 0.28, depth: 0.42, supports: ['floor'], defaultColor: '#9c623e',
   },
   log_basket: {
-    id: 'log_basket', label: 'Log Basket', category: 'decor',
+    id: 'log_basket', label: 'Log Basket', category: 'lighting',
     width: 0.4, height: 0.48, depth: 0.4, supports: ['floor'], defaultColor: '#444657',
   },
   fireplace_screen: {
-    id: 'fireplace_screen', label: 'Fireplace Grate', category: 'decor',
+    id: 'fireplace_screen', label: 'Fireplace Grate', category: 'lighting',
     width: 0.92, height: 0.56, depth: 0.12, supports: ['floor'], defaultColor: '#4c5061',
   },
   // ── Foods & Dishes ────────────────────────────────────────────────────
@@ -826,6 +860,11 @@ export const catalog = {
     width: 0.66, height: 0.86, depth: 0.62, supports: ['floor'], defaultColor: '#eef1f5',
     surfaces: [{ id: 'top', y: 0.86, width: 0.6, depth: 0.54 }],
   },
+  dryer: {
+    id: 'dryer', label: 'Clothes Dryer', category: 'kitchen',
+    width: 0.66, height: 0.86, depth: 0.62, supports: ['floor'], defaultColor: '#ebe6dc',
+    surfaces: [{ id: 'top', y: 0.86, width: 0.6, depth: 0.54 }],
+  },
   // ── Kitchen Cabinets ──────────────────────────────────────────────────
   kitchen_base: {
     id: 'kitchen_base', label: 'Base Cabinet', category: 'kitchen',
@@ -861,52 +900,76 @@ export const catalog = {
   },
   // ── Lamps & Lighting ──────────────────────────────────────────────────
   candelabra: {
-    id: 'candelabra', label: 'Candelabra', category: 'decor',
+    id: 'candelabra', label: 'Candelabra', category: 'lighting',
     width: 0.28, height: 0.38, depth: 0.14, supports: ['surface', 'floor'], defaultColor: '#d9a441', isLamp: true,
   },
   pillar_candle: {
-    id: 'pillar_candle', label: 'Candle Cluster', category: 'decor',
+    id: 'pillar_candle', label: 'Candle Cluster', category: 'lighting',
     width: 0.24, height: 0.24, depth: 0.24, supports: ['surface', 'floor'], defaultColor: '#f3e5cc', isLamp: true,
   },
   salt_lamp: {
-    id: 'salt_lamp', label: 'Salt Lamp', category: 'decor',
+    id: 'salt_lamp', label: 'Salt Lamp', category: 'lighting',
     width: 0.22, height: 0.3, depth: 0.22, supports: ['surface', 'floor'], defaultColor: '#e0895e', isLamp: true,
   },
   ceiling_fan: {
-    id: 'ceiling_fan', label: 'Ceiling Fan', category: 'decor',
-    width: 1.18, height: 0.42, depth: 1.18, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 2.28,
+    id: 'ceiling_fan', label: 'Ceiling Fan', category: 'lighting',
+    width: 1.18, height: 0.42, depth: 1.18, supports: ['floor'], defaultColor: '#ad6943', isCeiling: true,
   },
   standing_fan: {
-    id: 'standing_fan', label: 'Standing Fan', category: 'decor',
+    id: 'standing_fan', label: 'Standing Fan', category: 'lighting',
     width: 0.42, height: 1.24, depth: 0.42, supports: ['floor'], defaultColor: '#565c6e',
   },
   pendant_lamp: {
-    id: 'pendant_lamp', label: 'Pendant Lamp', category: 'decor',
-    width: 0.44, height: 0.64, depth: 0.44, supports: ['wall'], defaultColor: '#e59a59', defaultWallY: 2.12, isLamp: true,
+    id: 'pendant_lamp', label: 'Pendant Lamp', category: 'lighting',
+    width: 0.44, height: 0.64, depth: 0.44, supports: ['floor'], defaultColor: '#e59a59', isLamp: true, isCeiling: true,
+  },
+  flush_ceiling_light: {
+    id: 'flush_ceiling_light', label: 'Ceiling Dome', category: 'lighting',
+    width: 0.46, height: 0.16, depth: 0.46, supports: ['floor'], defaultColor: '#f3e5cc', isLamp: true, isCeiling: true,
+  },
+  chandelier: {
+    id: 'chandelier', label: 'Chandelier', category: 'lighting',
+    width: 0.78, height: 0.62, depth: 0.78, supports: ['floor'], defaultColor: '#d9a441', isLamp: true, isCeiling: true,
+  },
+  track_light: {
+    id: 'track_light', label: 'Track Light', category: 'lighting',
+    width: 1.05, height: 0.24, depth: 0.22, supports: ['floor'], defaultColor: '#484d5e', isLamp: true, isCeiling: true,
+  },
+  ceiling_lantern: {
+    id: 'ceiling_lantern', label: 'Hanging Lantern', category: 'lighting',
+    width: 0.42, height: 0.66, depth: 0.42, supports: ['floor'], defaultColor: '#f5e1bd', isLamp: true, isCeiling: true,
+  },
+  star_pendant: {
+    id: 'star_pendant', label: 'Star Pendant', category: 'lighting',
+    width: 0.46, height: 0.68, depth: 0.46, supports: ['floor'], defaultColor: '#f4cf6b', isLamp: true, isCeiling: true,
   },
   tripod_lamp: {
-    id: 'tripod_lamp', label: 'Tripod Lamp', category: 'decor',
+    id: 'tripod_lamp', label: 'Tripod Lamp', category: 'lighting',
     width: 0.52, height: 1.54, depth: 0.52, supports: ['floor'], defaultColor: '#e59a59', isLamp: true,
   },
   paper_lantern: {
-    id: 'paper_lantern', label: 'Paper Lantern', category: 'decor',
+    id: 'paper_lantern', label: 'Paper Lantern', category: 'lighting',
     width: 0.32, height: 0.48, depth: 0.32, supports: ['floor', 'surface'], defaultColor: '#ad6943', isLamp: true,
   },
   lava_lamp: {
-    id: 'lava_lamp', label: 'Lava Lamp', category: 'decor',
+    id: 'lava_lamp', label: 'Lava Lamp', category: 'lighting',
     width: 0.16, height: 0.42, depth: 0.16, supports: ['surface', 'floor'], defaultColor: '#e57eb5', isLamp: true,
   },
   desk_lamp: {
-    id: 'desk_lamp', label: 'Desk Lamp', category: 'decor',
+    id: 'desk_lamp', label: 'Desk Lamp', category: 'lighting',
     width: 0.24, height: 0.48, depth: 0.28, supports: ['surface', 'floor'], defaultColor: '#4e5263', isLamp: true,
   },
   wall_sconce: {
-    id: 'wall_sconce', label: 'Wall Sconce', category: 'decor',
+    id: 'wall_sconce', label: 'Wall Sconce', category: 'lighting',
     width: 0.24, height: 0.28, depth: 0.24, supports: ['wall'], defaultColor: '#e59a59', defaultWallY: 1.66, isLamp: true,
   },
   string_lights: {
-    id: 'string_lights', label: 'String Lights', category: 'decor',
+    id: 'string_lights', label: 'String Lights', category: 'lighting',
     width: 1.48, height: 0.32, depth: 0.08, supports: ['wall'], defaultColor: '#ffd97d', defaultWallY: 2.02, isLamp: true,
+  },
+  light_switch: {
+    id: 'light_switch', label: 'Light Switch', category: 'lighting',
+    width: 0.14, height: 0.22, depth: 0.045, supports: ['wall'], defaultColor: '#f3f5f8', defaultWallY: 1.18,
   },
   // ── Pets ──────────────────────────────────────────────────────────────
   aquarium: {
@@ -971,6 +1034,11 @@ export const catalog = {
     width: 0.18, height: 0.18, depth: 0.18, supports: ['floor', 'surface'], defaultColor: '#d95454',
   },
   // ── Plants & Garden ───────────────────────────────────────────────────
+  garden_plot: {
+    id: 'garden_plot', label: 'Garden Plot', category: 'plants',
+    width: 1.0, height: 0.22, depth: 0.85, supports: ['floor'], defaultColor: '#8f5b38',
+    isGardenPot: true,
+  },
   garden_pot: {
     id: 'garden_pot', label: 'Garden Pot', category: 'plants',
     width: 0.72, height: 0.34, depth: 0.72, supports: ['floor'], defaultColor: '#b86848',
@@ -1105,27 +1173,27 @@ export const catalog = {
   },
   // ── Tables ────────────────────────────────────────────────────────────
   cloth_table: {
-    id: 'cloth_table', label: 'Cloth Table', category: 'seating',
+    id: 'cloth_table', label: 'Cloth Table', category: 'tables',
     width: 1.48, height: 0.76, depth: 0.96, supports: ['floor'], defaultColor: '#8474b8',
     surfaces: [{ id: 'top', y: 0.76, width: 1.4, depth: 0.88 }],
   },
   oval_coffee_table: {
-    id: 'oval_coffee_table', label: 'Oval Table', category: 'seating',
+    id: 'oval_coffee_table', label: 'Oval Table', category: 'tables',
     width: 1.24, height: 0.46, depth: 0.68, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.46, width: 1.12, depth: 0.58 }],
   },
   round_table: {
-    id: 'round_table', label: 'Round Table', category: 'seating',
+    id: 'round_table', label: 'Round Table', category: 'tables',
     width: 1.08, height: 0.76, depth: 1.08, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.76, width: 0.94, depth: 0.94 }],
   },
   kotatsu_table: {
-    id: 'kotatsu_table', label: 'Kotatsu Table', category: 'seating',
+    id: 'kotatsu_table', label: 'Kotatsu Table', category: 'tables',
     width: 1.26, height: 0.42, depth: 1.26, supports: ['floor'], defaultColor: '#8474b8',
     surfaces: [{ id: 'top', y: 0.42, width: 0.92, depth: 0.92 }],
   },
   picnic_table: {
-    id: 'picnic_table', label: 'Picnic Table', category: 'seating',
+    id: 'picnic_table', label: 'Picnic Table', category: 'tables',
     width: 1.66, height: 0.76, depth: 1.42, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.76, width: 1.58, depth: 0.72 }],
     spots: [
@@ -1134,7 +1202,7 @@ export const catalog = {
     ],
   },
   side_table: {
-    id: 'side_table', label: 'Side Table', category: 'seating',
+    id: 'side_table', label: 'Side Table', category: 'tables',
     width: 0.52, height: 0.56, depth: 0.52, supports: ['floor'], defaultColor: '#ad6943',
     surfaces: [{ id: 'top', y: 0.56, width: 0.44, depth: 0.44 }],
   },
@@ -1152,7 +1220,7 @@ export const catalog = {
     width: 0.58, height: 0.42, depth: 0.06, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.56,
   },
   striped_awning: {
-    id: 'striped_awning', label: 'Awning', category: 'wall',
+    id: 'striped_awning', label: 'Awning', category: 'plants',
     width: 1.48, height: 0.52, depth: 0.56, supports: ['wall'], defaultColor: '#e05852', defaultWallY: 2.04,
   },
   wall_banner: {
@@ -1160,7 +1228,7 @@ export const catalog = {
     width: 0.48, height: 0.78, depth: 0.06, supports: ['wall'], defaultColor: '#498a6b', defaultWallY: 1.62,
   },
   birdhouse: {
-    id: 'birdhouse', label: 'Birdhouse', category: 'wall',
+    id: 'birdhouse', label: 'Birdhouse', category: 'plants',
     width: 0.34, height: 0.38, depth: 0.28, supports: ['wall', 'surface'], defaultColor: '#6ea858', defaultWallY: 1.66,
   },
   cuckoo_clock: {
@@ -1172,12 +1240,12 @@ export const catalog = {
     width: 0.42, height: 0.42, depth: 0.06, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.72,
   },
   curtains_open: {
-    id: 'curtains_open', label: 'Open Curtains', category: 'wall',
-    width: 1.54, height: 1.88, depth: 0.14, supports: ['wall'], defaultColor: '#8474b8', defaultWallY: 1.28,
+    id: 'curtains_open', label: 'Open Curtains', category: 'doors_windows',
+    width: 1.56, height: 1.48, depth: 0.14, supports: ['wall'], defaultColor: '#8474b8', defaultWallY: 0.9,
   },
   curtains_closed: {
-    id: 'curtains_closed', label: 'Closed Curtains', category: 'wall',
-    width: 1.48, height: 1.88, depth: 0.14, supports: ['wall'], defaultColor: '#76a766', defaultWallY: 1.28,
+    id: 'curtains_closed', label: 'Closed Curtains', category: 'doors_windows',
+    width: 1.52, height: 1.48, depth: 0.14, supports: ['wall'], defaultColor: '#76a766', defaultWallY: 0.9,
   },
   wall_heart: {
     id: 'wall_heart', label: 'Wall Heart', category: 'wall',
@@ -1188,7 +1256,7 @@ export const catalog = {
     width: 0.68, height: 0.68, depth: 0.06, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.56,
   },
   pegboard: {
-    id: 'pegboard', label: 'Pegboard', category: 'wall',
+    id: 'pegboard', label: 'Pegboard', category: 'cabinets',
     width: 0.72, height: 0.72, depth: 0.14, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.48,
   },
   wall_radiator: {
@@ -1196,19 +1264,19 @@ export const catalog = {
     width: 0.92, height: 0.58, depth: 0.14, supports: ['wall', 'floor'], defaultColor: '#e8ecf2', defaultWallY: 0.44,
   },
   towel_warmer: {
-    id: 'towel_warmer', label: 'Towel Warmer', category: 'wall',
+    id: 'towel_warmer', label: 'Towel Warmer', category: 'bathroom',
     width: 0.56, height: 1.08, depth: 0.14, supports: ['wall'], defaultColor: '#8474b8', defaultWallY: 1.28,
   },
   hex_shelf: {
-    id: 'hex_shelf', label: 'Hexagon Shelf', category: 'wall',
+    id: 'hex_shelf', label: 'Hexagon Shelf', category: 'cabinets',
     width: 0.52, height: 0.48, depth: 0.18, supports: ['wall'], defaultColor: '#c48a62', defaultWallY: 1.56,
   },
   strap_shelf: {
-    id: 'strap_shelf', label: 'Strap Shelf', category: 'wall',
+    id: 'strap_shelf', label: 'Strap Shelf', category: 'cabinets',
     width: 0.88, height: 0.28, depth: 0.22, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.56,
   },
   double_shelf: {
-    id: 'double_shelf', label: 'Double Shelf', category: 'wall',
+    id: 'double_shelf', label: 'Double Shelf', category: 'cabinets',
     width: 0.88, height: 0.62, depth: 0.22, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.56,
   },
   wall_tiles: {
@@ -1225,35 +1293,35 @@ export const catalog = {
   },
   // ── Windows ───────────────────────────────────────────────────────────
   window_shutter: {
-    id: 'window_shutter', label: 'Shutter', category: 'wall',
+    id: 'window_shutter', label: 'Shutter', category: 'doors_windows',
     width: 0.54, height: 1.24, depth: 0.07, supports: ['wall'], defaultColor: '#ad6943', defaultWallY: 1.46,
   },
   oval_window: {
-    id: 'oval_window', label: 'Oval Window', category: 'wall',
+    id: 'oval_window', label: 'Oval Window', category: 'doors_windows',
     width: 0.68, height: 1.26, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.48,
   },
   casement_window: {
-    id: 'casement_window', label: 'Casement Window', category: 'wall',
+    id: 'casement_window', label: 'Casement Window', category: 'doors_windows',
     width: 1.42, height: 1.24, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.48,
   },
   gothic_window: {
-    id: 'gothic_window', label: 'Pointed Window', category: 'wall',
+    id: 'gothic_window', label: 'Pointed Window', category: 'doors_windows',
     width: 0.86, height: 1.38, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.48,
   },
   round_window: {
-    id: 'round_window', label: 'Round Window', category: 'wall',
+    id: 'round_window', label: 'Round Window', category: 'doors_windows',
     width: 0.96, height: 0.96, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.56,
   },
   arched_window: {
-    id: 'arched_window', label: 'Arched Window', category: 'wall',
+    id: 'arched_window', label: 'Arched Window', category: 'doors_windows',
     width: 0.92, height: 1.42, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.48,
   },
   blinds_window: {
-    id: 'blinds_window', label: 'Blinds Window', category: 'wall',
+    id: 'blinds_window', label: 'Blinds Window', category: 'doors_windows',
     width: 0.94, height: 1.32, depth: 0.14, supports: ['wall'], defaultColor: '#8474b8', defaultWallY: 1.48,
   },
   panoramic_window: {
-    id: 'panoramic_window', label: 'Wide Window', category: 'wall',
+    id: 'panoramic_window', label: 'Wide Window', category: 'doors_windows',
     width: 1.78, height: 0.96, depth: 0.14, supports: ['wall'], defaultColor: '#eef1f5', defaultWallY: 1.54,
   },
 } as const satisfies Record<string, Omit<CatalogItem, 'id'> & { id: string }>;

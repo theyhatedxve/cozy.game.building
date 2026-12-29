@@ -32,6 +32,11 @@ function plantDisplay() {
 export function characterActions(redraw: () => void) {
   let frame = 0;
   let reach = 0;
+  let bend = 0;
+  let wash = 0;
+  let washCycle = 0;
+  let consume = 0;
+  let consumeCycle = 0;
   let turn = 0;
   let cleanup = () => {};
 
@@ -112,10 +117,86 @@ export function characterActions(redraw: () => void) {
     });
   }
 
-  function facing(yaw: number) {
-    const delta = turn - yaw;
-    return yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * reach;
+  // Multi-beat character operating animation for kitchen appliances (turns toward appliance, reaches out, presses/adjusts controls twice, relaxes)
+  function useAppliance(wx: number, wz: number, rig: CharacterRig | null, durationMs = 1350) {
+    if (!rig || prefersReducedMotion(loadPreferences().motion)) return;
+    stop();
+    play(durationMs, t => {
+      const dx = wx - rig.root.position.x;
+      const dz = wz - rig.root.position.z;
+      turn = Math.atan2(dx, dz);
+      const envelope = MathUtils.smoothstep(t, 0, 0.2) * (1 - MathUtils.smoothstep(t, 0.78, 1));
+      const pulse = 0.72 + 0.28 * Math.sin(t * Math.PI * 5);
+      reach = envelope * pulse;
+    }, () => {
+      reach = 0;
+    });
   }
 
-  return { stop, preview, place, reachAt, facing, get reach() { return reach; } };
+  // Deep kneel/crouch animation for low-height actions (planting, watering, harvesting garden pots/plots)
+  function kneelAt(wx: number, wz: number, rig: CharacterRig | null, durationMs = 950) {
+    if (!rig || prefersReducedMotion(loadPreferences().motion)) return;
+    stop();
+    play(durationMs, t => {
+      const dx = wx - rig.root.position.x;
+      const dz = wz - rig.root.position.z;
+      turn = Math.atan2(dx, dz);
+      bend = MathUtils.smoothstep(t, 0, 0.28) * (1 - MathUtils.smoothstep(t, 0.72, 1));
+    }, () => {
+      bend = 0;
+    });
+  }
+
+  // Realistic eating / drinking animation: 2–3 clear spoonfuls, bites, or sips with chewing/sipping rhythm
+  function consumeHeld(rig: CharacterRig | null, onDone?: () => void, durationMs = 2100) {
+    if (!rig || prefersReducedMotion(loadPreferences().motion)) {
+      onDone?.();
+      return;
+    }
+    stop();
+    play(durationMs, t => {
+      consume = MathUtils.smoothstep(t, 0, 0.12) * (1 - MathUtils.smoothstep(t, 0.88, 1));
+      // 2.5 clear scoop/bite/sip cycles across the 2.1s duration
+      consumeCycle = (t * 2.5) % 1;
+    }, () => {
+      consume = 0;
+      consumeCycle = 0;
+      onDone?.();
+    });
+  }
+
+  // Washing hands / dishes at a sink: faces the basin, leans in, scrubs both hands rhythmically
+  function washAt(wx: number, wz: number, rig: CharacterRig | null, onDone?: () => void, durationMs = 2400) {
+    if (!rig || prefersReducedMotion(loadPreferences().motion)) {
+      onDone?.();
+      return;
+    }
+    stop();
+    play(durationMs, t => {
+      const dx = wx - rig.root.position.x;
+      const dz = wz - rig.root.position.z;
+      turn = Math.atan2(dx, dz);
+      wash = MathUtils.smoothstep(t, 0, 0.14) * (1 - MathUtils.smoothstep(t, 0.86, 1));
+      washCycle = (t * 4.5) % 1;
+    }, () => {
+      wash = 0;
+      washCycle = 0;
+      onDone?.();
+    });
+  }
+
+  function facing(yaw: number) {
+    const delta = turn - yaw;
+    return yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.max(reach, bend, wash);
+  }
+
+  return {
+    stop, preview, place, reachAt, kneelAt, washAt, useAppliance, consumeHeld, facing,
+    get reach() { return reach; },
+    get bend() { return bend; },
+    get wash() { return wash; },
+    get washCycle() { return washCycle; },
+    get consume() { return consume; },
+    get consumeCycle() { return consumeCycle; },
+  };
 }

@@ -27,8 +27,17 @@ const OPENING_TYPES = new Set<string>([
   'door_archway',
 ]);
 
+const OPENABLE_WINDOW_TYPES = new Set<string>([
+  'window',
+  'casement_window',
+]);
+
 export function isWindowType(type: string): boolean {
   return WINDOW_TYPES.has(type);
+}
+
+export function isOpenableWindowType(type: string): boolean {
+  return OPENABLE_WINDOW_TYPES.has(type);
 }
 
 export function isDoorType(type: string): boolean {

@@ -19,6 +19,7 @@ export interface BackyardSettings {
   size: BackyardSize;
   ground: BackyardGround;
   fence: BackyardFence;
+  doorPosition?: number;
 }
 
 export const BACKYARD_DEPTHS: Record<BackyardSize, number> = {
@@ -34,6 +35,7 @@ export function defaultBackyard(): BackyardSettings {
     size: 'medium',
     ground: 'grass',
     fence: 'picket',
+    doorPosition: 50,
   };
 }
 
@@ -45,6 +47,10 @@ export function validBackyard(raw: unknown): raw is BackyardSettings {
   if (!BACKYARD_SIZES.includes(b.size)) return false;
   if (!BACKYARD_GROUNDS.includes(b.ground)) return false;
   if (!BACKYARD_FENCES.includes(b.fence)) return false;
+  if (
+    b.doorPosition !== undefined &&
+    (!Number.isFinite(b.doorPosition) || b.doorPosition < 0 || b.doorPosition > 100)
+  ) return false;
   return true;
 }
 
@@ -56,6 +62,7 @@ export function cloneBackyard(b?: BackyardSettings): BackyardSettings | undefine
     size: b.size,
     ground: b.ground,
     fence: b.fence,
+    ...(b.doorPosition !== undefined ? { doorPosition: b.doorPosition } : {}),
   };
 }
 
@@ -68,7 +75,8 @@ export function sameBackyard(a?: BackyardSettings, b?: BackyardSettings): boolea
     a.wall === b.wall &&
     a.size === b.size &&
     a.ground === b.ground &&
-    a.fence === b.fence
+    a.fence === b.fence &&
+    (a.doorPosition ?? 50) === (b.doorPosition ?? 50)
   );
 }
 
@@ -86,12 +94,16 @@ export function backyardPlan(room: Room, dimensions = planDimensions(room)) {
   const cos = Math.round(Math.cos(frame.yaw));
   const x = frame.x;
   const z = frame.z;
+  const doorTravel = Math.max(0, frame.length - 1.3);
+  const doorCenter = ((settings.doorPosition ?? 50) / 100 - 0.5) * doorTravel;
+  const doorX = x + doorCenter * cos;
+  const doorZ = z - doorCenter * sin;
 
   const door: RoomItem = {
     id: `${room.id}:backyard:${settings.wall}`,
     type: 'glass_door',
     support: { kind: 'wall', wall: settings.wall },
-    position: [0, 0, 0],
+    position: [doorCenter, 0, 0],
     rotation: [0, 0, 0],
     color: '#7c5338',
     lampOn: false,
@@ -109,6 +121,9 @@ export function backyardPlan(room: Room, dimensions = planDimensions(room)) {
     cos,
     x,
     z,
+    doorCenter,
+    doorX,
+    doorZ,
     door,
   };
 }

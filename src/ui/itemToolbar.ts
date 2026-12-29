@@ -18,6 +18,7 @@ const BAR_ICONS = {
   unlock: `<svg ${S}><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>`,
   lamp: `<svg ${S}><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>`,
   photo: `<svg ${S}><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`,
+  pack: `<svg ${S}><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9z"/><path d="M9 6V5a3 3 0 0 1 6 0v1"/><path d="M9 13h6"/><path d="M12 10v6"/></svg>`,
   del: `<svg ${S}><path d="M18 6 6 18M6 6l12 12"/></svg>`,
 };
 
@@ -32,11 +33,12 @@ export interface ToolbarActions {
   onRotateSelected(item: RoomItem, stepDeg: number): void;
   onResizeSelected(item: RoomItem, delta: number): void;
   onRecolorSelected(hex: string): void;
-  onToggleLamp(item: RoomItem): void;
+  onConnectSwitch(item: RoomItem): void;
   onChoosePhoto(item: RoomItem): void;
   onToggleHide(item: RoomItem): void;
   onToggleLock(item: RoomItem): void;
   onDuplicate(item: RoomItem): void;
+  onStoreInInventory(item: RoomItem): void;
   onDelete(item: RoomItem): void;
 }
 
@@ -197,10 +199,11 @@ export function createItemToolbar(actions: ToolbarActions) {
       }, { divider: true, disabled: locked }),
     );
 
-    if (def.isLamp) {
-      const label = selected.lampOn ? 'Lamp: On' : 'Lamp: Off';
+    if (selected.type === 'light_switch') {
+      const validIds = (selected.linkedLightIds ?? []).filter(id => room.items.some(i => i.id === id && getCatalogItem(i.type)?.isLamp));
+      const label = validIds.length > 0 ? `Lights: ${validIds.length}` : 'Lights: All';
       itemBar.append(
-        makeIconBtn('toggleLamp', BAR_ICONS.lamp, label, () => actions.onToggleLamp(selected), {
+        makeIconBtn('connectSwitch', BAR_ICONS.lamp, 'Choose which lights this switch controls', () => actions.onConnectSwitch(selected), {
           cls: 'item-lamp-btn',
           textContent: label,
         }),
@@ -231,11 +234,14 @@ export function createItemToolbar(actions: ToolbarActions) {
       ),
     );
 
-    // Group 5: Delete (×)
+    // Group 5: Put in Inventory | Delete (×)
     itemBar.append(
+      makeIconBtn('storeItem', BAR_ICONS.pack, 'Put in inventory', () => actions.onStoreInInventory(selected), {
+        divider: true,
+        disabled: locked,
+      }),
       makeIconBtn('deleteItem', BAR_ICONS.del, 'Delete item', () => actions.onDelete(selected), {
         cls: 'item-del-btn',
-        divider: true,
         disabled: locked,
       }),
     );
