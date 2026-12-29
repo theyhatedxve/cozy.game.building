@@ -7,11 +7,16 @@ import {
 } from '../state/character';
 import { openSaves } from './rooms';
 
+// Only current wardrobe fields travel between local saves and shared profiles.
+function wardrobe({ gender, skinTone, hairStyle, hairColor, outfit, accessory }: CharacterAppearance) {
+  return { gender: gender ?? 'female', skinTone, hairStyle, hairColor, outfit, accessory };
+}
+
 export async function loadCharacterRecord(owner: string) {
   const db = await openSaves();
   try {
     const record = await db.get('profiles', owner);
-    if (record && validAppearance(record.appearance)) return record;
+    if (record && validAppearance(record.appearance)) return { ...record, appearance: wardrobe(record.appearance) };
     return {
       owner,
       appearance: defaultAppearance(),
@@ -33,7 +38,7 @@ export async function saveCharacter(owner: string, appearance: CharacterAppearan
   try {
     await db.put('profiles', {
       owner,
-      appearance: { ...appearance },
+      appearance: wardrobe(appearance),
       pendingSync: !synced,
       updatedAt: new Date().toISOString(),
     });

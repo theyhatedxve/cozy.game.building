@@ -1,0 +1,64 @@
+<div id="characterStageUi">
+  <div class="char-tools">
+    <button type="button" id="cancelCharacter" aria-label="Back without saving">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"/></svg>
+    </button>
+    <button type="button" id="charZoom" aria-pressed="false" aria-label="Close-up view">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="plus" d="M10 7v6"/></svg>
+    </button>
+  </div>
+  <div class="char-turntable-bar" role="group" aria-label="Turn and animate character">
+    <button type="button" id="spinCharLeft" class="char-spin-btn" aria-label="Rotate character left">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+      </svg>
+    </button>
+    <div class="char-actions" role="group" aria-label="Preview movement">
+      <button type="button" id="previewWalk" data-preview-action="walk">Walk</button>
+      <button type="button" id="previewRun" data-preview-action="run">Run</button>
+      <button type="button" id="previewJump" data-preview-action="jump">Jump</button>
+      <button type="button" id="previewPlace" data-preview-action="place">Place</button>
+    </div>
+    <button type="button" id="spinCharRight" class="char-spin-btn" aria-label="Rotate character right">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15 14 5-5-5-5" />
+        <path d="M4 20v-7a4 4 0 0 1 4-4h12" />
+      </svg>
+    </button>
+  </div>
+</div>
+
+<section id="characterPanel" aria-labelledby="charDrawerTitle" hidden>
+  <div class="char-drawer-head">
+    <h1 id="charDrawerTitle">My character</h1>
+    <div id="charGender" role="group" aria-label="Character model">
+      <button type="button" value="female" aria-pressed="true">Female</button>
+      <button type="button" value="male" aria-pressed="false">Male</button>
+    </div>
+    <button type="button" id="shuffleCharacter" aria-label="Shuffle look">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m18 14 4 4-4 4" />
+        <path d="m18 2 4 4-4 4" />
+        <path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" />
+        <path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" />
+        <path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" />
+      </svg>
+      <span>Shuffle</span>
+    </button>
+  </div>
+  <div id="charCategories" role="tablist" aria-label="Appearance categories"></div>
+  <div id="charCategoryHeader">
+    <h2 id="charCategoryHeading">Skin tone</h2>
+    <span id="charCategoryCurrent" aria-live="polite"></span>
+  </div>
+  <div id="charOptions" role="tabpanel"></div>
+  <p id="charError" role="alert"></p>
+  <footer class="char-drawer-footer">
+    <div class="char-palette-row" aria-hidden="true">
+      <span>Palette</span>
+      <div id="charPaletteDots"></div>
+    </div>
+    <button type="button" id="saveCharacter" class="primary">Save look</button>
+  </footer>
+</section>
