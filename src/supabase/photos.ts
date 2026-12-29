@@ -1,5 +1,6 @@
 import { loadRoomPhotos, savePhoto } from '../local/media';
 import type { Room } from '../state/room';
+import { allRoomItems } from '../state/roomFloors';
 import { getSupabase, requireOnlineSession } from './auth';
 
 const BUCKET = 'room-photos';
@@ -36,7 +37,7 @@ export async function uploadSharedPhoto(
 }
 
 export async function publishAllLocalPhotos(owner: string, room: Room): Promise<void> {
-  const needed = new Set(room.items.map(i => i.photoId).filter((id): id is string => Boolean(id)));
+  const needed = new Set(allRoomItems(room).map(i => i.photoId).filter((id): id is string => Boolean(id)));
   if (!needed.size) return;
   const local = await loadRoomPhotos(owner, room.id);
   for (const photoId of needed) {
@@ -52,7 +53,7 @@ export async function syncSharedPhotos(
   existing: Map<string, Blob>,
 ): Promise<Map<string, Blob>> {
   const result = new Map(existing);
-  const needed = [...new Set(room.items.map(i => i.photoId).filter((id): id is string => Boolean(id)))];
+  const needed = [...new Set(allRoomItems(room).map(i => i.photoId).filter((id): id is string => Boolean(id)))];
   const missing = needed.filter(id => !result.has(id) && !(role === 'guest' && guestCache.has(id)));
 
   for (const id of needed) {

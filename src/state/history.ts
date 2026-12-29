@@ -1,4 +1,7 @@
-import type { Room } from './room';
+import { sameDivisions } from './roomDivisions';
+import { defaultBackgroundColor, type Room, type RoomItem } from './room';
+import { hasUpperFloor, upperFloorLayout } from './roomFloors';
+import { sameStairSettings } from './stairSettings';
 
 export interface HistoryEntry {
   label: string;
@@ -9,24 +12,36 @@ export interface HistoryEntry {
 function cloneRoom(room: Room): Room {
   return {
     ...room,
-    items: room.items.map(item => ({
-      ...item,
-      support: { ...item.support },
-      position: [...item.position] as [number, number, number],
-      rotation: [...item.rotation] as [number, number, number],
-    })),
+    items: room.items.map(cloneItem),
+    ...(room.upperItems ? { upperItems: room.upperItems.map(cloneItem) } : {}),
   };
+}
+
+function cloneItem(item: RoomItem): RoomItem {
+  return { ...item, support: { ...item.support }, position: [...item.position], rotation: [...item.rotation] };
 }
 
 function sameItems(a: Room, b: Room): boolean {
   if (a.size !== b.size || a.floorColor !== b.floorColor || a.wallColor !== b.wallColor ||
     a.floorTexture !== b.floorTexture || a.wallTexture !== b.wallTexture ||
-    a.lighting !== b.lighting || a.items.length !== b.items.length) {
+    a.lighting !== b.lighting || (a.background ?? 'studio') !== (b.background ?? 'studio') ||
+    (a.backgroundColor ?? defaultBackgroundColor) !== (b.backgroundColor ?? defaultBackgroundColor) ||
+    hasUpperFloor(a) !== hasUpperFloor(b) || upperFloorLayout(a) !== upperFloorLayout(b) ||
+    !sameDivisions(a.divisions, b.divisions) || !sameDivisions(a.upperDivisions, b.upperDivisions) ||
+    a.upperFloor?.balconyWall !== b.upperFloor?.balconyWall ||
+    a.upperFloor?.balconyPosition !== b.upperFloor?.balconyPosition ||
+    !sameStairSettings(a.stairs, b.stairs) ||
+    !samePlan(a.items, b.items) || !samePlan(a.upperItems ?? [], b.upperItems ?? [])) {
     return false;
   }
-  for (let i = 0; i < a.items.length; i++) {
-    const left = a.items[i];
-    const right = b.items[i];
+  return true;
+}
+
+function samePlan(a: readonly RoomItem[], b: readonly RoomItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
     if (left.id !== right.id || left.type !== right.type || left.color !== right.color ||
       left.photoId !== right.photoId || left.lampOn !== right.lampOn ||
       left.position[0] !== right.position[0] || left.position[1] !== right.position[1] ||

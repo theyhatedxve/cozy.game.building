@@ -34,6 +34,7 @@ export function connectRoomChannel(
   const topic = `room:${roomId}:${sessionId}`;
   let closed = false;
   let lastSendTime = 0;
+  let lastSentFloor: ActivePose['floor'];
   let sendSeq = 0;
   let lastPartnerSeq = -1;
   let channel: RealtimeChannel | null = null;
@@ -125,8 +126,9 @@ export function connectRoomChannel(
       if (closed || document.visibilityState === 'hidden') return;
       const now = performance.now();
       // Cap transient movement updates to 10 Hz per API contract.
-      if (now - lastSendTime < 100) return;
+      if (pose.floor === lastSentFloor && now - lastSendTime < 100) return;
       lastSendTime = now;
+      lastSentFloor = pose.floor;
       emit('motion', { userId: self.userId, pose, seq: ++sendSeq });
     },
     disconnect() {

@@ -1,15 +1,36 @@
 import { getCatalogItem, type CatalogId } from '../furniture/catalog';
+import { validFloorShape } from './floorShape';
+import { validDivisions, type RoomDivision } from './roomDivisions';
+import { validStairSettings, type StairSettings } from './stairSettings';
 
 export const sizes = {
-  small: [4, 3],
-  medium: [5, 4],
-  large: [7, 6],
+  small: [8, 6],
+  medium: [10, 8],
+  large: [14, 12],
+  extraLarge: [25, 22],
 } as const;
 
+export const sizeLabels = { small: 'Small', medium: 'Medium', large: 'Large', extraLarge: 'Extra Large' } as const;
+
+export function supportsUpperFloor(_size: Room['size']) {
+  return true;
+}
 export const floors = ['wood', 'tile', 'rug', 'matte'] as const;
 export const walls = ['matte', 'brick', 'wood', 'tile'] as const;
 export const moods = ['day', 'sunset', 'night'] as const;
+export const backgrounds = {
+  studio: 'Studio',
+  solid: 'Solid color',
+  beach: 'Seaside Beach',
+  garden: 'Green Garden',
+  lake: 'Pine Lake',
+  desert: 'Desert Mesa',
+  city: 'City',
+} as const;
+export type RoomBackground = keyof typeof backgrounds;
+export const defaultBackgroundColor = '#c8c9e8';
 export type WallIndex = 0 | 1 | 2 | 3;
+export type UpperFloorLayout = 'original' | 'loft' | 'balcony';
 
 export type Support =
   | { kind: 'floor' }
@@ -25,6 +46,9 @@ export interface RoomItem {
   color: string;
   photoId: string | null;
   lampOn: boolean;
+  scale?: number;
+  locked?: boolean;
+  hidden?: boolean;
 }
 
 export interface Room {
@@ -32,16 +56,25 @@ export interface Room {
   id: string;
   name: string;
   size: keyof typeof sizes;
+  customSize?: [number, number];
+  floorShape?: string[];
+  divisions?: RoomDivision[];
+  upperDivisions?: RoomDivision[];
   floorTexture: typeof floors[number];
   wallTexture: typeof walls[number];
   floorColor: string;
   wallColor: string;
   lighting: typeof moods[number];
+  background?: RoomBackground;
+  backgroundColor?: string;
   items: RoomItem[];
+  upperItems?: RoomItem[];
+  upperFloor?: { enabled: boolean; layout: UpperFloorLayout; balconyWall?: WallIndex; balconyPosition?: number };
+  stairs?: StairSettings;
   updatedAt: string;
 }
 
-export interface LegacyRoomV1 extends Omit<Room, 'schemaVersion' | 'items'> {
+export interface LegacyRoomV1 extends Omit<Room, 'schemaVersion' | 'items' | 'upperItems' | 'upperDivisions' | 'upperFloor' | 'stairs'> {
   schemaVersion: 1;
   items: never[];
 }
@@ -60,12 +93,13 @@ export function newRoom(): Room {
     schemaVersion: 2,
     id: crypto.randomUUID(),
     name: '',
-    size: 'medium',
+    size: 'small',
     floorColor: '#d8a36c',
     floorTexture: 'wood',
     wallColor: '#bed3b0',
     wallTexture: 'matte',
     lighting: 'day',
+    background: 'studio',
     items: [],
     updatedAt: '',
   };
@@ -89,6 +123,9 @@ function validItems(items: unknown): items is RoomItem[] {
     if (!VALID_YAWS.has(normalizeYaw(item.rotation[1]))) return false;
     if (!HEX_COLOR.test(item.color) || typeof item.lampOn !== 'boolean') return false;
     if (item.photoId !== null && (typeof item.photoId !== 'string' || !item.photoId)) return false;
+    if (item.scale !== undefined && (typeof item.scale !== 'number' || !Number.isFinite(item.scale) || item.scale < 0.5 || item.scale > 2)) return false;
+    if (item.locked !== undefined && typeof item.locked !== 'boolean') return false;
+    if (item.hidden !== undefined && typeof item.hidden !== 'boolean') return false;
     const sup = item.support;
     if (!sup || typeof sup !== 'object') return false;
     if (sup.kind === 'floor') {
@@ -125,7 +162,7 @@ function validItems(items: unknown): items is RoomItem[] {
 }
 
 export function readable(raw: unknown): raw is StoredRoom {
-  if (!raw || typeof raw !== 'object') return false;
+  if (!raw || typeof raw !== 'object' || Object.hasOwn(raw, 'planFloor')) return false;
   const room = raw as StoredRoom;
   const baseValid = typeof room.name === 'string' &&
     room.name.trim().length > 0 && room.name.length <= 48 &&
@@ -133,28 +170,68 @@ export function readable(raw: unknown): raw is StoredRoom {
     Number.isFinite(Date.parse(room.updatedAt)) && Object.hasOwn(sizes, room.size) &&
     floors.includes(room.floorTexture) && walls.includes(room.wallTexture) &&
     moods.includes(room.lighting) && HEX_COLOR.test(room.floorColor) &&
-    HEX_COLOR.test(room.wallColor);
+    HEX_COLOR.test(room.wallColor) &&
+    (room.background === undefined ||
+      (typeof room.background === 'string' && Object.hasOwn(backgrounds, room.background))) &&
+    (room.backgroundColor === undefined ||
+      (typeof room.backgroundColor === 'string' && HEX_COLOR.test(room.backgroundColor))) &&
+    (room.customSize === undefined ||
+      (Array.isArray(room.customSize) && room.customSize.length === 2 &&
+        room.customSize.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 4 && n <= 28))) &&
+    (room.floorShape === undefined || validFloorShape(room.floorShape)) &&
+    (room.divisions === undefined || validDivisions(room.divisions));
   if (!baseValid) return false;
   if (room.schemaVersion === 1) {
-    return Array.isArray(room.items) && room.items.length === 0;
+    return Array.isArray(room.items) && room.items.length === 0 &&
+      !('upperItems' in room || 'upperDivisions' in room || 'upperFloor' in room || 'stairs' in room);
   }
   if (room.schemaVersion === 2) {
-    return validItems(room.items);
+    if (!validItems(room.items)) return false;
+    if (room.upperDivisions !== undefined && !validDivisions(room.upperDivisions)) return false;
+    if (room.stairs !== undefined && (!supportsUpperFloor(room.size) || !validStairSettings(room.stairs))) return false;
+    if (room.upperFloor !== undefined && (
+      !supportsUpperFloor(room.size) || !room.upperFloor || typeof room.upperFloor.enabled !== 'boolean' ||
+      !['original', 'loft', 'balcony'].includes(room.upperFloor.layout) ||
+      (room.upperFloor.balconyWall !== undefined && ![0, 1, 2, 3].includes(room.upperFloor.balconyWall)) ||
+      (room.upperFloor.balconyPosition !== undefined && (!Number.isFinite(room.upperFloor.balconyPosition) ||
+        room.upperFloor.balconyPosition < 0 || room.upperFloor.balconyPosition > 100))
+    )) return false;
+    if (room.upperItems === undefined) return true;
+    if (!supportsUpperFloor(room.size) || !validItems(room.upperItems)) return false;
+    const groundIds = new Set(room.items.map(item => item.id));
+    return room.upperItems.every(item => !groundIds.has(item.id));
   }
   return false;
 }
 
+function copyItems(items: readonly RoomItem[]): RoomItem[] {
+  return items.map(item => ({
+    ...item,
+    position: [...item.position] as [number, number, number],
+    rotation: [0, normalizeYaw(item.rotation[1]), 0],
+    support: { ...item.support },
+  }));
+}
+
 export function upgradeRoom(room: StoredRoom): Room {
   if (room.schemaVersion === 2) {
+    const upperItems = room.upperItems && copyItems(room.upperItems);
+    const upperFloor = room.upperFloor && { ...room.upperFloor };
+    if (upperFloor?.layout === 'balcony' && upperFloor.balconyWall === undefined) {
+      // Older plans centered Floor 2 on the indoor room plus a 2 m front strip.
+      upperFloor.balconyWall = 2;
+      upperFloor.balconyPosition = 50;
+      for (const item of upperItems ?? []) {
+        if (item.support.kind === 'floor') item.position[2] += 1;
+      }
+    }
     return {
       ...room,
-      items: room.items.map(item => ({
-        ...item,
-        position: [...item.position] as [number, number, number],
-        rotation: [0, normalizeYaw(item.rotation[1]), 0],
-        support: { ...item.support },
-      })),
+      background: room.background ?? 'studio',
+      items: copyItems(room.items),
+      ...(upperItems ? { upperItems } : {}),
+      ...(upperFloor ? { upperFloor } : {}),
     };
   }
-  return { ...room, schemaVersion: 2, items: [] };
+  return { ...room, schemaVersion: 2, background: room.background ?? 'studio', items: [] };
 }

@@ -166,6 +166,7 @@ export function createCoopSession() {
     getJoinCode: () => joinCode,
     getPartner: () => partner,
     getPartnerPose: () => partnerPose,
+    getPhotos: () => new Map(photos),
     getClaims: () => claims,
     isReconnecting: () => reconnecting,
     graceRemaining: () => (reconnecting ? Math.max(0, Math.ceil((graceDeadlineMs - Date.now()) / 1000)) : 0),
